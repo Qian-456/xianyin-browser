@@ -49,6 +49,25 @@ def main():
             assert [Path(x['source']).stem for x in clips]==list('CAB')
             assert [x['end_frame'] for x in clips]==[50,50,50]
             print('MLT creation verified')
+            from desktop import workbook
+            csv=workbook.create_sample(root/'orders.csv')
+            report=root/'orders.ods'
+            def pick(command,path,expected):
+                with patch.object(QFileDialog,'getOpenFileName',return_value=(str(path),'')):
+                    send(command)
+                assert expected in a.log.toPlainText()[-500:],command
+            with patch.object(QFileDialog,'getSaveFileName',return_value=(str(report),'')):
+                pick('桌面 汇总 地区 金额 100',csv,'423.50')
+            md=root/'notes.md'
+            md.write_text('# 订单\n- [x] 核对\n- [ ] 客户回访',encoding='utf8')
+            pick('桌面 笔记清单',md,'□ 客户回访')
+            pick('桌面 媒体检查',root/'A.avi','抽检 3 帧')
+            archive=root/'attachments.zip'
+            with patch.object(QFileDialog,'getOpenFileNames',return_value=([str(report),str(md)],'')), \
+                 patch.object(QFileDialog,'getSaveFileName',return_value=(str(archive),'')):
+                send('桌面 打包')
+            pick('桌面 验包',archive,'CRC 校验通过')
+            print('CSV -> ODS, notes, video and verified ZIP passed')
             d.submit(lambda stop: (release.wait(3),'STALE_REPLY')[1])
             a.spoken('user','停止。')
             assert d.stop.is_set()
