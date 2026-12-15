@@ -21,3 +21,19 @@ class Pairing(TestCase):
         passed,times = stats(pair(rows,'a','b'))
         self.assertEqual(len(passed),1)
         self.assertEqual(times,[100,20])
+
+    def test_separate_setup_record_in_state_probe(self):
+        records = [dict(action='启动中心'),self.a,self.b]
+        self.assertEqual(len(pair(records,'a','b')),1)
+
+    def test_catalog_requires_every_discovered_action(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from report_interfaces import check_catalog
+        with TemporaryDirectory() as folder:
+            manifest = dict(operations=[dict(id='1')],actions=[dict(name='导出pdf')])
+            (Path(folder)/'Demo.json').write_text(json.dumps(manifest),'utf8')
+            rows = [dict(id='1',app='Demo',backend='catalog',feature='能力发现')]
+            with self.assertRaises(ValueError):
+                check_catalog(Path(folder),rows,['Demo'])

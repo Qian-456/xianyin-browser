@@ -24,6 +24,8 @@ def pair(data,first,repeat):
     def keyed(phase):
         result = {}
         for item in data:
+            if 'phase' not in item and item['action']=='启动中心':
+                continue
             if item['phase']!=phase:
                 continue
             k = identity(item)
