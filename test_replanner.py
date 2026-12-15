@@ -1,0 +1,121 @@
+import os
+os.environ['XY_TEST_PROFILE']='XYReplanLocal'
+from live_web import *
+import public_queries as rp
+from unittest.mock import patch
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import threading
+hits=[]
+class H(BaseHTTPRequestHandler):
+ def log_message(self,*args):pass
+ def do_GET(self):
+    hits.append(self.path)
+    text={'/challenge':'Performing security verification','/deny':'Access Denied','/login':'<input type=password>','/missing':'empty article','/ok':'<main><h1>Success</h1>Electric cars in the local test catalog cost $32,000.</main>'}.get(self.path,'<main>The intermediate page provides enough text for the next decision '+self.path+'</main>')
+    self.send_response(403 if self.path in ('/deny','/challenge') else 200)
+    self.send_header('Content-Type','text/html');self.end_headers()
+    self.wfile.write(('<html><title>Read</title><body>'+text+'</body></html>').encode())
+s=ThreadingHTTPServer(('127.0.0.1',0),H)
+threading.Thread(target=s.serve_forever,daemon=True).start()
+base='http://127.0.0.1:'+str(s.server_port)
+def waitfor(fn,t=7):
+ end=time.monotonic()+t
+ while time.monotonic()<end and not fn():wait(50)
+ assert fn(),(hits,w.gen,r.ticket,w.web.page().isLoading(),r.held,w.web.xy_http,a.log.toPlainText()[-150:])
+
+# 仅在离线回归中将可选来源替换为环回测试服务器。
+def local(url):
+    if url.startswith((base+'/', base.replace('127.0.0.1','localhost')+'/')):
+        return QUrl(url)
+
+
+def scripted(net,key,task,history,page,done):
+    decisions.append((len(history),page))
+    item = actions.pop(0)
+    QTimer.singleShot(60,lambda:done(item))
+
+
+def visit(path):
+    return dict(action='open', url=base+path, reason='测试下一页')
+
+
+try:
+    a=w.assistant
+    a.toggle()
+    a.enter()
+    wait(600)
+    r=w.replan
+    v=w.web
+    assert not any(map(rp.public_goal,['打开NBA官网','去NBA官网查比分','查我的订单','公开搜索 我的密码','帮我投递简历','只查汽车之家电动车价格','搜索 苹果']))
+    assert all(map(rp.public_goal,['查一下昨天的NBA比分','调研光伏材料的应用','查美国电动车价格','搜索 电影节，不限来源']))
+    assert not any(map(rp.public_url,['http://foo.org','https://127.0.0.1','https://test.local','https://abc.com/logout','https://some.host:8080/']))
+    assert rp.public_url('https://docs.python.org/3/')
+    print('intent and URL checks OK',flush=True)
+    voice=w.voice.voice
+    received=[]
+    voice.deliver=lambda cid,result:received.append((cid,result))
+    voice.begin('1')
+    voice.go(QUrl(base+'/challenge'))
+    waitfor(lambda:bool(received))
+    assert r.held=='challenge' and received[-1][1]['status']=='waiting_for_user'
+    voice.tool('2','browser_inspect','')
+    assert received[-1][1]['status']=='blocked'
+    v.setUrl(QUrl(base+'/ok'))
+    wait(600)
+    assert r.held
+    r.check.click()
+    waitfor(lambda:not r.held)
+    print('challenge and user resume OK',flush=True)
+
+    a.research.setChecked(True)
+    with patch('planning_model.api_key',return_value='dummy'), patch('planning_model.decide',scripted), \
+         patch('replanner.public_url',local), patch('public_queries.public_url',local):
+        decisions=[]
+        actions=[visit('/p'+str(i)) for i in range(5)] + [visit('/ok'),dict(action='answer',answer='价格为 32000 美元',quote='$32,000')]
+        a.run('调研某个商品的价格')
+        waitfor(lambda:not r.plan,12)
+        assert len(r.steps)==6 and '价格为 32000 美元' in a.log.toPlainText()
+        assert w.web.page().profile().isOffTheRecord()
+        print('6 pages, model-driven stop, isolated tab OK',flush=True)
+
+        actions=[visit('/deny'),dict(action='open',url=base.replace('127.0.0.1','localhost')+'/ok'),dict(action='answer',answer='已查证',quote='$32,000')]
+        a.spoken('user','查电动车价格')
+        voice.navigate('abc','查电动车价格')
+        waitfor(lambda:not r.plan)
+        assert received[-1][1]['status']=='answered',received
+        assert not decisions[-2][1] and len(r.steps)==2
+        print('voice cross-source decision without denied page content OK',flush=True)
+
+        actions=[visit('/login')]
+        a.run('调研公开数据')
+        waitfor(lambda:not r.plan)
+        assert r.held=='login'
+        w.web.setUrl(QUrl(base+'/ok'))
+        wait(600)
+        r.resume()
+        waitfor(lambda:not r.held)
+        print('login and resume OK',flush=True)
+
+        actions=[visit('/ok'),visit('/ok')]
+        a.run('调研公开数据')
+        waitfor(lambda:not r.plan)
+        assert len(r.steps)==1 and '已访问' in a.log.toPlainText()
+        actions=[visit('/ok'),dict(action='answer',answer='错误结论',quote='不存在的引文')]
+        a.run('调研公开数据')
+        waitfor(lambda:not r.plan)
+        assert '错误结论' not in a.log.toPlainText()
+        print('repeat and unsupported answer rejected OK',flush=True)
+        n=hits.count('/ok')
+        for mode in ['cancel','switch','disable']:
+            actions=[visit('/ok')]
+            a.run('调研公开数据')
+            if mode=='switch':w.pages.add(start=False)
+            elif mode=='disable':a.research.setChecked(False)
+            else:r.cancel()
+            wait(300)
+            assert not r.plan and hits.count('/ok')==n
+        print('cancel, tab switch, disable OK',flush=True)
+finally:
+    s.shutdown()
+    w.shutdown()
+    w.close()
+

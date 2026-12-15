@@ -1,0 +1,11 @@
+.env*
+*.ini
+*.sqlite*
+*.db*
+*.log
+__pycache__/
+.venv/
+osworld/
+private*/
+实时语音对比/
+output/

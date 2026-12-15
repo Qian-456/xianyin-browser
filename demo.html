@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="zh"><meta charset="utf-8"><title>职位库 · 本地体验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;font:15px 'Microsoft Yahei';color:#192940}
+header{background:#10233f;color:white;padding:25px 5%;display:flex;align-items:center;gap:15px}header b{font-size:19px}header span{color:#89eada}main{margin:32px auto;width:90%;max-width:970px}h1{font-size:28px;letter-spacing:-1px;margin:0 0 8px}p,small{color:#61758c}button{font:inherit;font-size:14px;border-radius:9px;background:#fff;color:#185bb2;padding:9px 14px;border:1px solid #cdddf3;cursor:pointer}button:hover{background:#eaf4ff}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+article{padding:20px 24px;margin:14px 0;border:1px solid #e0e8f3;background:white;border-radius:15px}h2{font-size:18px;margin:0}footer{border-top:1px solid #edf1f7;margin-top:15px;padding-top:14px;font-size:14px;color:#48617f}strong{font-size:19px;color:#ffad92}canvas{width:170px;height:34px}
+.tag{background:#e8f5f6;color:#187572;padding:4px 8px;border-radius:6px;font-size:12px} @media(max-width:650px){main{width:94%} article{padding:14px} h2{font-size:16px}}
+</style>
+<style>
+body{background:radial-gradient(ellipse at 55% -20%,#27223e 0%,#10121c 50%,#0b0c13 95%);color:#f4f4fc;min-height:100vh}
+header{background:#14161f;border-bottom:1px solid #2b2d3c;padding:19px 5%}
+header span{color:#aca0e8}
+header b{display:flex;align-items:center;gap:12px}
+header b:before{content:"";width:31px;height:31px;border-radius:100%;background:radial-gradient(circle at 32% 26%,#efeaff,#9686ec 24%,#654391 59%,#291c4c 82%);box-shadow:0 0 22px #916cff66,inset 0 0 1px 1px #e0cfff77}
+article{background:linear-gradient(110deg,#1c1f2e,#151720);border:1px solid #303246;border-radius:20px;padding:16px 22px;margin:12px 0}
+article:hover{border-color:#737197}
+h1{font-size:26px} h2{font-weight:600} p,small,footer{color:#acb1ca}
+footer{border-color:#303246;padding-top:11px;margin-top:11px}
+.tag{background:#2a2741;color:#c7baff;border-radius:14px;padding:4px 12px}
+button{border:0;background:#eeedfd;border-radius:25px;color:#131525;font-weight:600}
+button:hover{background:#c7b8ff}
+strong{color:#ffad92}
+main{margin-top:26px}
+</style>
+<header><b>北辰人才库</b><span> / </span> 北京 · 技术实习 <small style="margin-left:auto;color:#bdcbe0">演示数据 · 不联网</small></header>
+<main><div class="row"><h1>智能体研发岗位</h1><button onclick="change()">更换首行日薪 ↻</button></div>
+<p>点右下角的语音球，选择「读取本页」。更换数字后，可以再次读取或生成报告。</p>
+<div id="list"></div><small>紫色标记说明网页内容类型，仅用于对照识别结果。</small></main>
+<script>
+const data=[['智能体应用开发','澄海实验室','4 天 / 周','270-450元/天'],['多模态算法实习生','青栎科技','5 天 / 周','350-450元/天'],['AI 产品工程师','飞梭软件','3 天 / 周','面议'],['工具调用评测','山川智能','4 天 / 周','200-300元/天']];
+let step=0;
+function draw(c,s){const g=c.getContext('2d');g.fillStyle='#171923';g.fillRect(0,0,340,68);g.font='bold 38px Microsoft Yahei';g.textAlign='right';g.fillStyle='#ffad92';g.fillText(s,332,48)}
+function change(){draw(document.querySelector('canvas'),['320-480元/天','270-450元/天'][step++%2])}
+for(const [title,company,days,s] of data){let a=document.createElement('article');a.className='job';let plain=s==='面议';a.innerHTML='<div class="row"><h2>'+title+'</h2>'+(plain?'<strong class="pay">面议</strong>':'<canvas class="pay" width="340" height="68"></canvas>')+'</div><footer class="row">'+company+'　 · 　'+days+'<span class="tag">'+(plain?'网页文本':'图像数字')+'</span></footer>';document.querySelector('#list').append(a);if(!plain)draw(a.querySelector('canvas'),s)}
+</script></html>
+

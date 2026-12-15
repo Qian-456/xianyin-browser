@@ -1,0 +1,18 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>corner.py · 中文译稿</title>
+<style>body{margin:auto;max-width:800px;color:#212337;background:#faf9f5;font:16px/1.85 "Microsoft YaHei UI";padding:38px}header{border-bottom:2px solid #403676;color:#514199;padding-bottom:10px;letter-spacing:2px}h1{line-height:1.35;font-size:30px;margin-bottom:5px}h2{font-size:21px;color:#49378b;margin-top:28px}small,footer{color:#585870;font-size:13px}figure{margin:20px 0;text-align:center;font-size:14px}img{width:88%}a{color:#504398}footer{border-top:1px solid #ccc;padding:14px 0}li{margin-bottom:8px}@media print{body{padding:10px;font-size:14px;background:white}figure{break-before:page;margin:0}img{width:73%}li{font-size:13px}}</style>
+<header>JOSS　 /　 开源软件学报　 ·　 中文译稿</header>
+<h1>corner.py：用 Python 绘制散点图矩阵</h1>
+<small>Daniel Foreman-Mackey　 ·　 华盛顿大学萨根研究员　 ·　 2016 年 6 月 8 日</small>
+<h2>概要</h2>
+<p>这个 Python 模块利用 matplotlib（Hunter，2007）将多维样本绘制成散点图矩阵。它把样本在各个单一维度和每一对维度上的投影都画出来，从而揭示变量之间的协方差关系。</p>
+<p>开发 corner 的初衷是展示马尔可夫链蒙特卡洛模拟的结果，因此默认设置也针对这一用途。不过，它同样可以展示许多性质迥异的样本。</p>
+<p>corner 在 GitHub 上开发，使用中遇到的问题也可以在那里提出（Foreman-Mackey，2016）。天文学文献广泛使用了 corner，引用时偶尔会写作 corner.py，或沿用它原来的名称 triangle.py。源代码已存档于 Zenodo，数字对象标识符为 10.5281/zenodo.53155（Zenodo Archive，2016）。</p>
+<p>下图是一个使用 corner 进行可视化的简单示例。</p>
+<footer>原文由 Daniel Foreman-Mackey 发表于 <i>Journal of Open Source Software</i>，1(2)，24。<br>
+<a href="https://doi.org/10.21105/joss.00024">原文与审稿记录</a>　·　<a href="https://github.com/dfm/corner.py">软件仓库</a>　·　<a href="https://doi.org/10.5281/zenodo.53155">软件存档</a><br>
+原作者保留版权，作品按 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> 发布。本译稿由 Codex 翻译并重新排版，图像保留原样，未经作者审校。</footer>
+<figure><img alt="散点图矩阵" src="data:image/png;base64,FIGURE"><figcaption>图 1　用 corner 生成的散点图矩阵。</figcaption></figure>
+<h2>参考文献</h2><ol>
+<li>Foreman-Mackey, Daniel（2016）。《GitHub 上的 corner.py》。github.com/dfm/corner.py。</li>
+<li>Hunter, John D.（2007）。《Matplotlib：二维图形环境》。<i>Computing in Science and Engineering</i>，9(3)，90–95。DOI 10.1109/MCSE.2007.55。</li>
+<li>Zenodo Archive（2016）。《corner.py：用 Python 绘制散点图矩阵》。DOI 10.5281/zenodo.53155。</li></ol></html>
