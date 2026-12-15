@@ -194,30 +194,25 @@ class Service(QObject):
             self.writer_until = 0
 
     def feature(self,req,spoken):
-        from .feature_run import perform,describe,windows,direct_page
+        from .feature_run import perform,describe,windows,direct_page,prepare
         from .features import APPS
         if spoken and not self.confirm(f'在本机执行「{req.app} · {req.action}{req.feature}」？'):
             return self.say('已取消。')
         if self.busy or self.closed:
             return
         link = None
-        if req.action=='打开' and APPS[req.app] and not direct_page(req) and not windows(req.app):
+        if req.action in ('打开','切换','列出','找到') and APPS[req.app] and not direct_page(req) and not windows(req.app):
             from .app_launch import shortcut
             from .launcher import desktop_dirs
             link = shortcut(req.app,desktop_dirs())
-            if link and not self.confirm(f'先启动 {req.app}，再打开{req.feature}？\n{link}'):
+            if link and not self.confirm(f'先启动 {req.app}，再{req.action}{req.feature}？\n{link}'):
                 return self.say('已取消。')
         if self.busy or self.closed:
             return
         self.remember_app(req.app)
         def run(stop):
             if link and not stop():
-                from .app_launch import launch
-                launch(link,stop)
-                with costs.step('wait_window',tool=False):
-                    until = time.monotonic()+12
-                    while not stop() and time.monotonic()<until and not windows(req.app):
-                        time.sleep(.12)
+                prepare(req.app,link,stop)
             result = perform(req,stop)
             costs.status(result[0])
             return describe(req,result)

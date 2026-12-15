@@ -84,7 +84,7 @@ def main():
             print('transcript dispatch, cancellation, punctuation and stale reply verified')
             import json
             d.cost_file=root/'costs.jsonl'
-            with patch('desktop.feature_run.perform',return_value=['listed','新建','视图']) as feature:
+            with patch('desktop.feature_run.windows',return_value=[(1,1)]),patch('desktop.feature_run.perform',return_value=['listed','新建','视图']) as feature:
                 send('查看WPS的功能')
                 send('然后查看功能')
                 assert feature.call_count==2 and feature.call_args.args[0].app=='WPS'

@@ -45,6 +45,37 @@ def select_window(app):
     return visible[0] if len(visible)==1 else (None,len(targets))
 
 
+def switch_target(app):
+    target = select_window(app)
+    if target[0] is None and target[1]>1:
+        # EnumWindows is in Z order. Restore only for an explicit switch.
+        choices = windows(app)
+        if choices and all(native.u.IsIconic(h) and native.pid(h)==pid for h,pid in choices):
+            return choices[0]
+    return target
+
+
+def prepare(app,link,stop):
+    if stop():
+        return 'stopped'
+    if windows(app):
+        return 'existing'
+    if not APPS[app]:
+        return 'launcher'
+    if not link:
+        return 'no_link'
+    from .app_launch import launch
+    with costs.step('launch'):
+        launch(link,stop)
+    with costs.step('wait_window',tool=False):
+        until = time.monotonic()+12
+        while not stop() and time.monotonic()<until:
+            if windows(app):
+                return 'appeared'
+            time.sleep(.08)
+    return 'stopped' if stop() else 'no_window'
+
+
 @costs.timed('uia')
 def probe(target,request,stop):
     args = [*target,request.action,request.feature]
@@ -106,7 +137,7 @@ def perform(req,stop):
         return ['requested']
     if not APPS[req.app]:
         return ['launcher']
-    h,pid = select_window(req.app)
+    h,pid = switch_target(req.app) if req.action=='切换' else select_window(req.app)
     if h is None:
         return ['ambiguous' if pid else 'absent']
     if stop() or native.pid(h)!=pid:

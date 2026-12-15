@@ -11,6 +11,11 @@ from desktop.features import parse
 from desktop.feature_run import perform,select_window,windows
 from contextlib import contextmanager
 import tempfile
+from uuid import uuid4
+from desktop.feature_run import prepare
+from desktop.features import LABELS,Request
+from desktop.app_launch import shortcut
+from desktop.launcher import desktop_dirs
 
 
 @contextmanager
@@ -43,39 +48,112 @@ def browser_fixture(app):
             pass
 
 
+
+FIXED = {'搜索框','设置','菜单'}
+
+
+def installed_link(app):
+    # Restrict unattended preparation to local installed applications.
+    from win32com.client import Dispatch
+    from desktop.features import APPS
+    link = shortcut(app,desktop_dirs())
+    if not link or not APPS[app]:
+        return None
+    obj = Dispatch('WScript.Shell').CreateShortcut(str(link))
+    exe = Path(obj.TargetPath)
+    aliases = {'WPS':'ksolaunch.exe','LibreOffice':'soffice.exe','豆包':'doubao.dll.helper.exe'}
+    if (exe.name.casefold() in (*APPS[app],aliases.get(app)) and exe.is_absolute()
+            and not str(exe).startswith('\\') and exe.is_file()):
+        return link
+
+
+def queue(previous,found):
+    return sorted((set(previous)|set(found)).intersection(LABELS)-FIXED)
+
+
+def run_app(app,tasks,opt,folder,version):
+    record = {'version':version,'app':app,'rows':[]}
+    path = folder/(app+'.json')
+    index = folder.parent/'catalog'/(app+'.json')
+    previous = json.loads(index.read_text('utf8')) if index.exists() else []
+    counts = Counter()
+
+    def measure(req,phase,fn,start=None):
+        op = costs.Operation(folder/'operations.jsonl',*costs.identify(req),start=start,
+                             group=opt.group,version=version)
+        op.row['phase'] = phase
+        try:
+            with op.bind():
+                result = fn()
+        except Exception:
+            result = ['provider']
+        if not op.finish(result[0]):
+            raise RuntimeError('cost log unavailable')
+        record['rows'].append({k:op.row[k] for k in
+            ('id','action','feature','result','elapsed_ms','phase','tool_calls')})
+        if phase=='fixed':
+            counts[result[0]]+=1
+        return result
+
+    if opt.prepare:
+        def ready():
+            if windows(app):
+                return ['existing']
+            with costs.step('shortcut'):
+                link = installed_link(app)
+            return [prepare(app,link,lambda:False)]
+        measure(Request(app,'准备'),'prepare',ready)
+    minimized = [(h,pid) for h,pid in windows(app) if native.u.IsIconic(h)]
+    try:
+        found = []
+        for template in tasks:
+            start = time.perf_counter()
+            req = parse(template.format(app=app))
+            assert req and req.app==app and req.action in ('列出','找到','切换')
+            result = measure(req,'fixed',lambda:perform(req,lambda:False),start)
+            if result[0]=='listed':
+                found = result[1:]
+        record['discovered'] = found
+        if opt.catalog:
+            extra = queue(previous,found)
+            index.parent.mkdir(exist_ok=True)
+            index.write_text(json.dumps(extra,ensure_ascii=False),'utf8')
+            for key in extra:
+                req = Request(app,'找到',key)
+                measure(req,'extra',lambda:perform(req,lambda:False))
+    finally:
+        for h,pid in minimized:
+            if native.pid(h)==pid and not native.u.IsIconic(h):
+                native.u.ShowWindowAsync(h,7)
+    path.write_text(json.dumps(record,ensure_ascii=False,indent=2),'utf8')
+    print(app,[(r['result'],round(r['elapsed_ms'])) for r in record['rows'] if r['phase']!='extra'],
+          'extra',dict(Counter(r['result'] for r in record['rows'] if r['phase']=='extra')),flush=True)
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--group',choices=['train','holdout'],default='train')
     parser.add_argument('--run',action='store_true',required=True)
+    parser.add_argument('--prepare',action='store_true')
+    parser.add_argument('--catalog',action='store_true')
     opt = parser.parse_args()
     root = Path(__file__).parent
     split = json.loads((root/'basic_split.json').read_text(encoding='utf-8-sig'))
     version = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
-    print('version',version,opt.group,flush=True)
-    output = Path(os.environ['LOCALAPPDATA'])/'XYBasicTrial'/('operations-'+opt.group+'.jsonl')
+    folder = Path(os.environ['LOCALAPPDATA'])/'XYBasicTrial'/opt.group/(
+        time.strftime('%Y%m%d-%H%M%S')+'-'+version[:8]+'-'+uuid4().hex[:6])
+    folder.mkdir(parents=True)
+    print('version',version,opt.group,folder.name,flush=True)
     counts = Counter()
     for app in split[opt.group]:
-        with browser_fixture(app):
-            h,pid = select_window(app)
-            restore = bool(h and native.u.IsIconic(h))
-            rows = []
-            try:
-                for template in split['tasks']:
-                    start = time.perf_counter()
-                    req = parse(template.format(app=app))
-                    assert req and req.app==app and req.action in ('列出','找到','切换')
-                    op = costs.Operation(output,*costs.identify(req),start=start,group=opt.group,version=version)
-                    with op.bind():
-                        result = perform(req,lambda:False)
-                    if not op.finish(result[0]):
-                        raise RuntimeError('cost log unavailable')
-                    rows.append((result[0],round((time.perf_counter()-start)*1000)))
-                    counts[result[0]]+=1
-            finally:
-                if restore and native.pid(h)==pid and not native.u.IsIconic(h):
-                    native.u.ShowWindowAsync(h,7)
-            print(app,rows,flush=True)
+        if opt.prepare:
+            counts.update(run_app(app,split['tasks'],opt,folder,version))
+        else:
+            with browser_fixture(app):
+                counts.update(run_app(app,split['tasks'],opt,folder,version))
     print(dict(counts))
+
 
 if __name__=='__main__':
     main()
