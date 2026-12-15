@@ -1,5 +1,5 @@
 """B vs native Deep Agents on Xianyin. Only run explicitly on the fixed training split."""
-import os,sys,time,json,threading,traceback
+import os,sys,time,json,threading,traceback,re
 from pathlib import Path
 for key in ('LANGSMITH_TRACING','LANGCHAIN_TRACING_V2','LANGCHAIN_TRACING'):
     os.environ[key]='false'
@@ -7,6 +7,8 @@ import httpx
 from research_tools import Research, encode, RULES, HELP, LOOKUP
 from xy_research import Xianyin
 from checked_turn import CheckedReplay
+from replay_plan import public,norm
+from compact_loop import page_key
 
 BASE='https://dashscope.aliyuncs.com/compatible-mode/v1'
 PLAN="""You plan public research. Return JSON only. Initially add each required field as a separate task. Add children as entities emerge. Use task IDs from state. Send changes only, never repeat the plan. Mark done only with read-page IDs supporting the fact. Execute independent operations in one batch. Finish when complete or when no useful path remains. Schema:
@@ -77,7 +79,11 @@ class Tree:
     def pending(self):
         return [i for i,n in self.nodes.items() if not n.get('fact')]
 
-def lightweight(tools,trace,first):
+def lightweight(tools,trace,first,root):
+    from focus import focus
+    return focus(tools,trace,Tree(),root,PLAN.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
+
+def batch_baseline(tools,trace,first):
     tree=Tree()
     results=[first];idle=0;last=0
     while not tools.stop:
@@ -103,7 +109,7 @@ def lightweight(tools,trace,first):
 def synthesize(tools,trace,tree):
     if not tools.pages:return dict(answer='',missing=tree.pending(),status='no_evidence')
     sources={k:[u,t[:1500]] for k,(u,t) in tools.pages.items()}
-    result=trace.ask(FINAL,dict(task=tools.goal,tasks=tree.nodes,sources=sources))
+    result=trace.ask(FINAL+' Copy URLs verbatim, do not construct URLs. Omit unverified fields. For review records provide every reviewer ID with corresponding recommendation, cite forum, title and verified profile. Do not infer positions from author order. Never infer distance from proximity.',dict(task=tools.goal,tasks=tree.nodes,sources=sources))
     result['pending']=tree.pending()
     result['unverified_urls']=unverified_urls(result.get('answer',''),tools)
     result['status']='partial' if tree.pending() or result.get('missing') or not tree.nodes or result['unverified_urls'] else 'candidate'
@@ -144,7 +150,9 @@ def run(root,arm,n,tag):
     tasks=subset()
     if not 1<=n<=len(tasks):raise ValueError('invalid training index')
     task=tasks[n-1];goal=task['confirmed_task']
-    if task['category']!='OM2W2' or arm not in ('B','C') or not tag.isalnum():raise ValueError('read-only research only')
+    if task['category'] not in ('OM2W2','GAIA','BrowseComp','WebBenchREAD') or arm not in ('B','C') or not tag.isalnum():raise ValueError('read-only research only')
+    urls=list(dict.fromkeys(x.rstrip('.,);') for x in re.findall(r'https?://[^\s"<>]+',goal)))
+    if any(not public.public_url(u) for u in urls):raise ValueError('source needs manual review')
     folder=root/('private-xy-'+tag+'-'+arm);folder.mkdir(exist_ok=True)
     dest=folder/(task['task_id']+'.json')
     if dest.exists():raise FileExistsError('preserve prior run')
@@ -155,14 +163,23 @@ def run(root,arm,n,tag):
     tools=Research(goal,data,trace.save,window)
     def work():
         try:
-            rt=CheckedReplay('qwen')
-            try:
-                rt.setup('For the public read-only research request, call search once with concise relevant terms. Never attempt login or writes. Do not answer the task.')
-                pick=rt.turn(goal,data['calls'],False)
-                data['first_action']=pick
-            finally:rt.close()
-            first=tools.execute('search',pick['search']) if pick.get('search') else {}
-            data['result']=(lightweight if arm=='B' else native)(tools,trace,first)
+            if urls:
+                for idx,url in enumerate(urls,1):
+                    tools.index[page_key(url)]=idx
+                    tools.links[idx]=(url,'User source')
+                data['first_action']={'read':1}
+                first=tools.execute('read',1)
+            else:
+                rt=CheckedReplay('qwen')
+                try:
+                    rt.setup('For the public read-only research request, call search once with concise relevant terms. Never attempt login or writes. Do not answer the task.')
+                    pick=rt.turn(goal,data['calls'],False)
+                    data['first_action']=pick
+                finally:rt.close()
+                first=tools.execute('search',pick['search']) if pick.get('search') else {}
+            data['result']=lightweight(tools,trace,first,root) if arm=='B' else native(tools,trace,first)
+            if task.get('answer') and data['result'].get('answer'):
+                data['exact_match']=norm(data['result']['answer'])==norm(task['answer'])
             data['stop']=tools.stop or 'finish'
         except Exception as exc:
             data['error']=type(exc).__name__

@@ -12,7 +12,7 @@ def rows(root):
     for folder in ['private-filtered']+[p.name for p in sorted(root.glob('private-xy-*-*'))]:
         for file in sorted((root/folder).glob('*.json')):
             d=json.loads(file.read_text('utf8'))
-            if d['pos'] in (16,17):yield folder,d
+            yield folder,d
 
 def main():
     root=Path(sys.argv[1]).resolve()
@@ -41,7 +41,7 @@ def main():
         def add(title,obj):
             steps.addItem(title,json.dumps(obj,ensure_ascii=False,indent=2))
         add('任务与结果',dict(task=t['confirmed_task'],usage_RT_in_out_Plus_in_out_cached=metrics(d),
-            result=d.get('result'),tree=d.get('tree'),fallback=d.get('fallback')))
+            result=d.get('result'),tree=d.get('tree'),focus=d.get('focus'),deferred=d.get('deferred'),fallback=d.get('fallback')))
         add('Realtime 首次搜索',[d.get('first_action'),d['calls']])
         for j,o in enumerate(d['observations'],1):add(f"S{j} · {o['action']} · {o['seconds']} s",o)
         for j,e in enumerate(d['events'],1):add(f"Plus {j} · {e.get('stage','chat')} · {e.get('seconds')} s",e)

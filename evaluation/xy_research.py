@@ -1,5 +1,5 @@
 """Keep the real Xianyin window & temporary research page on the Qt main thread."""
-import json, time, tempfile, queue
+import json, time, tempfile, queue, re
 from concurrent.futures import ThreadPoolExecutor, Future
 from urllib.parse import quote_plus
 from replay_plan import public, script, PROBE, classify, allowed
@@ -7,6 +7,7 @@ from app import Browser, QApplication, QUrl, QTimer
 from PySide6.QtCore import QEventLoop, QSettings
 from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor
 from compact_loop import overlaps
+from specialists import is_challenge
 import companion,browser_tabs
 
 class PublicOnly(QWebEngineUrlRequestInterceptor):
@@ -62,6 +63,7 @@ class Xianyin:
             dom=self.js('({href:location.href,ready:document.readyState})')
             if not dom or dom['ready']=='loading' or QUrl(dom['href'])!=self.v.url() or not here.startswith('https://'):
                 wait(300);continue
+            if is_challenge(here):return 'challenge',url,'',[]
             if not public.public_url(here):return 'restricted',url,'',[]
             if search and self.v.url().host() not in ('www.bing.com','cn.bing.com','bing.com'):
                 return 'restricted',url,'',[]
@@ -75,6 +77,11 @@ class Xianyin:
                     if data['links'] and self.v.url().toString()==here:return state,here,data['text'],[(u,t) for t,u in data['links']]
                 else:
                     data=self.js('('+script.replace('>=18','>=150').replace('10000','50000')+')()')
+                    if 'google.com/maps/' in here:
+                        cards=self.js("Array.from(document.querySelectorAll('a[href*=\"/maps/place/\"]')).filter(a=>a.getClientRects().length).slice(0,20).map(a=>[a.href,a.getAttribute('aria-label')||a.innerText])")
+                        if cards:data['links']=cards+data['links']
+                        if '/dir/' in here and not re.search(r'\b(?:mi|km|miles)\b',data.get('text','')):
+                            wait(350);continue
                     if len(data.get('text',''))>180 and self.js('location.href')==dom['href']:
                         return state,here,data['text'],data['links']
             wait(400)

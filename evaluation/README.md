@@ -25,7 +25,11 @@
 首批两组各 1 题确认通过，单模型另 1 题待核。旧千问及上次复测在同五题也是 1 题通过。首批覆盖 5 个类别，样本不足以推断差异。日志写入已增加线程互斥，正在运行的旧进程仍用原写入方式，可能存在缺行。
 ## 弦音内置浏览器的编排对照
 
-实验入口为 `python evaluation/compare_bc.py DATA B 16 TAG`。B 或 C 分别指定轻量编排或 Deep Agents。序号只接受固定 V1 训练集的公开研究题，运行前确认允许公开检索。TAG 使用新的字母数字标识，禁止覆盖旧回放。并行运行时每个进程独占一个窗口。依赖见 requirements-bc.txt，另需原桌面与评测环境、百炼环境变量。不会修改默认语音入口。
+更新后的 B 采用单缺项调度，支持 OM2W2、WebBenchREAD、GAIA、BrowseComp 四类固定训练题的公开只读任务。有明确公开网址时先读指定页，其余由 Realtime 发起查询。每轮仅让模型更新当前项，连续五次尝试未解决且无正文匹配或路线进展时暂存该项。未设整题截止。能力注册和参数规范化见 capabilities.py，公开会议目录及地图工具见 specialists.py。学术目录来自 Paper Copilot paperlists，缓存于 DATA/private-catalog，回放中记录源地址和 SHA256，目录属于第三方资料。网址出现、字段存在及词项重合只用于筛查，仍需核实内容。路线解析当前偏向英文页面及美国地址。离线检查另运行 test_focus.py。原先的批处理实验保留在 batch_baseline，历史说明见下文。
+
+实验入口为 `python evaluation/compare_bc.py DATA B 16 TAG`。B 或 C 分别指定轻量编排或 Deep Agents。序号只接受固定 V1 训练集的公开只读题，运行前确认允许公开检索。TAG 使用新的字母数字标识，禁止覆盖旧回放。并行运行时每个进程独占一个窗口。依赖见 requirements-bc.txt，另需原桌面与评测环境、百炼环境变量。不会修改默认语音入口。
+
+### 历史 run3 配置
 
 两组均通过 app.Browser、Pages.add 与 ResearchPage 打开独立临时标签页，使用只读请求拦截和页面正文抽取。Realtime 生成第一次查询，后续使用关闭思考的 qwen-plus。两组都有搜索、阅读、链接定位、正文检索。暂未接地图路线、PDF 或视觉工具。B 支持增量父子任务、来源 ID 检查、按状态开放检索提示、批量顺序操作和独立收尾。任务树只检查来源存在，不能证明事实。C 通过 create_deep_agent 与 StateBackend 工作。工具停止后禁止继续规划，若仍需收尾则调用共同的证据综合函数，标记 fallback。成功返回不等于题目通过。
 
