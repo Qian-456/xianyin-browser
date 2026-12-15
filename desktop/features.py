@@ -83,6 +83,14 @@ def parse(text,context=None):
                ''.join(text.strip(' 。！!？?').split()).casefold())
     if len(s)>80:
         return None
+    # Closing always needs a named application, never inferred context.
+    if not text.rstrip().endswith(('?', '？')):
+        close = re.fullmatch(r'(?:关闭|关掉|关了|关|退出)(.+?)(?:的?窗口)?|把(.+?)(?:的?窗口)?(?:关闭|关掉|关了|关上)',s)
+        if close:
+            app = app_name(close[1] or close[2])
+            if app and APPS[app]:
+                return Request(app,'关闭')
+            return None
     file_action = re.fullmatch(r'用(.+?)(打开文件|导出pdf|导出xlsx|导出docx)',s)
     if file_action:
         target = app_name(file_action[1])

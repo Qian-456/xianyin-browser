@@ -13,7 +13,7 @@ from . import native,costs
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
-HELP = """查看 WPS 的接口 / 查看 Chrome 版本 / 用 Markdown 打开文件 / 用 LibreOffice 导出 PDF\n桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+HELP = """关闭 WPS / 把 Chrome 关掉（需确认，只关选中窗口）\n查看 WPS 的接口 / 查看 Chrome 版本 / 用 Markdown 打开文件 / 用 LibreOffice 导出 PDF\n桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
 后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
@@ -196,7 +196,40 @@ class Service(QObject):
         if self.app_context!='WPS':
             self.writer_until = 0
 
+    def close_app(self,app):
+        from PySide6.QtWidgets import QInputDialog
+        from . import closing
+        choices = closing.candidates(app)
+        if not choices:
+            costs.status('blocked')
+            return self.say(f'没有找到可关闭的 {app} 主窗口。')
+        if len(choices)>1:
+            labels = [f'{i}  {t.title}' for i,t in enumerate(choices,1)]
+            with costs.step('choose_close_window',tool=False):
+                label,ok = QInputDialog.getItem(self.a,'选择要关闭的窗口',app,labels,0,False)
+            if not ok or label not in labels:
+                costs.status('cancelled')
+                return self.say('已取消。')
+            target = choices[labels.index(label)]
+        else:
+            target = choices[0]
+        # Native titles are untrusted text. Never let a title supply Qt markup.
+        title = target.title.replace('<','＜').replace('>','＞').replace('\n',' ')
+        if self.closed or self.busy or not self.confirm(
+                f'关闭 {app} 的这个窗口及其中的标签页？\n{title}\n保存提示由你处理。'):
+            costs.status('cancelled')
+            return self.say('已取消。')
+        if self.closed or self.busy:
+            costs.status('busy')
+            return
+        self.writer_until = self.app_until = 0
+        self.submit(lambda stop: closing.request(app,target,stop))
+
     def feature(self,req,spoken):
+        if req.action=='关闭':
+            if not self.closed and not self.busy:
+                return self.close_app(req.app)
+            return
         from .feature_run import perform,describe,windows,direct_page,prepare
         from .features import APPS
         if spoken and not self.confirm(f'在本机执行「{req.app} · {req.action}{req.feature}」？'):
