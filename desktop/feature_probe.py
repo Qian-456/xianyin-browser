@@ -35,12 +35,21 @@ def classify(kind,name,help_text='',identifier=''):
 
 def read_key(node,kind,name):
     key = classify(kind,name)
-    if key or kind not in (50000,50003,50004,50031):
+    if key:
         return key
     try:
-        return classify(kind,name,node.CurrentHelpText or '',node.CurrentAutomationId or '')
+        key = classify(kind,name,node.CurrentHelpText or '',node.CurrentAutomationId or '')
+        if not key and not name:
+            # Legacy MSAA providers sometimes supply only a name or description.
+            for prop in (30092,30094):
+                value = node.GetCurrentPropertyValue(prop)
+                if isinstance(value,str):
+                    key = classify(kind,value)
+                    if key:
+                        break
     except Exception:
-        return None
+        pass
+    return key
 
 
 def inspect(h,pid,action,want):
@@ -51,22 +60,29 @@ def inspect(h,pid,action,want):
     api = IUIA()
     cache = api.iuia.CreateCacheRequest()
     cache.TreeScope = 1
-    for prop in (30003,30010,30019,30022):  # type, enabled, password, offscreen
+    for prop in (30003,30010,30019,30022):
         cache.AddProperty(prop)
     control = api.iuia.ControlViewCondition
     def valid():
         return native.pid(h)==pid and exposed(h)
     if not valid():
         return ['window']
-    nodes = [UIAElementInfo(h).element.BuildUpdatedCache(cache)]
+    nodes = [(UIAElementInfo(h).element.BuildUpdatedCache(cache),False)]
     found,labels = [],set()
     limit = False
-    eligible = named = 0
-    for node in nodes:
+    eligible = named = documents = 0
+    for node,in_bar in nodes:
         kind = node.CachedControlType
-        if node.CachedIsPassword or kind in SKIP or not node.CachedIsEnabled:
+        documents += kind==50030
+        if node.CachedIsPassword or kind in SKIP-{50037} or not node.CachedIsEnabled:
             continue
-        if kind in ROLES and not node.CachedIsOffscreen:
+        if kind==50010 and not node.CachedIsOffscreen:
+            # A system menu bar owns window commands, not an app menu.
+            if canonical(node.CurrentName or '')=='菜单':
+                labels.add('菜单')
+                if want=='菜单':
+                    found.append((kind,node))
+        if (kind in ROLES or in_bar and kind==50025) and not node.CachedIsOffscreen:
             name = node.CurrentName or ''
             eligible += 1
             named += bool(name)
@@ -82,11 +98,12 @@ def inspect(h,pid,action,want):
         room = 400-len(nodes)
         size = children.Length
         limit |= size>room
-        nodes.extend(children.GetElement(i) for i in range(min(size,room)))
+        nodes.extend((children.GetElement(i),kind in (50010,50021,50037))
+                     for i in range(min(size,room)))
     if not valid():
         return ['window']
     if action=='统计':
-        return ['counts',len(nodes),eligible,named,int(limit)]
+        return ['counts',len(nodes),eligible,named,int(limit),documents]
     if action=='列出':
         return ['listed',*sorted(labels)] if labels else ['missing']
     if limit:
@@ -95,8 +112,8 @@ def inspect(h,pid,action,want):
         return ['multiple' if found else 'missing']
     kind,node = found[0]
     if action=='找到':
-        return ['found',ROLES[kind]]
-    if want in READ_ONLY:
+        return ['found',ROLES.get(kind,'BarItem')]
+    if want in READ_ONLY or kind not in ROLES:
         return ['unsupported']
     if action!='打开' or node.CurrentIsOffscreen or not node.CurrentIsEnabled or canonical(node.CurrentName or '')!=want:
         return ['window']

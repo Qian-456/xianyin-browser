@@ -55,3 +55,11 @@ class Discovery(unittest.TestCase):
         self.assertEqual(read_key(node,50000,''),'菜单')
         self.assertEqual(read_key(node,50000,'搜索'),'查找按钮')
         self.assertIsNone(read_key(node,50004,'地址不明'))
+
+    def test_legacy_fallback(self):
+        from desktop.feature_probe import read_key
+        from types import SimpleNamespace
+        node = SimpleNamespace(CurrentHelpText='',CurrentAutomationId='',
+                               GetCurrentPropertyValue=lambda p:'主菜单' if p==30092 else '')
+        self.assertEqual(read_key(node,50000,''),'菜单')
+        self.assertIsNone(read_key(node,50000,'无关按钮'))
