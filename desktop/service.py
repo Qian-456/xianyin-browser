@@ -13,7 +13,7 @@ from . import native,costs
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
-HELP = """关闭 WPS（一个窗口） / 退出 WPS（全部主窗口，复查进程），均需确认\n查看 WPS 的接口 / 查看 Chrome 版本 / 用 Markdown 打开文件 / 用 LibreOffice 导出 PDF\n桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+HELP = """关闭当前页面 / 关闭第2个标签页 / 关闭 Chrome 里标题为“示例”的标签页\n关闭 WPS（一个窗口） / 退出 WPS（全部主窗口，复查进程），均需确认\n查看 WPS 的接口 / 查看 Chrome 版本 / 用 Markdown 打开文件 / 用 LibreOffice 导出 PDF\n桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
 后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
@@ -177,6 +177,10 @@ class Service(QObject):
 
     def route(self,text,spoken=False):
         self.route_at = time.perf_counter()
+        from .tab_close import parse as parse_tab
+        tab = parse_tab(text)
+        if tab is not None:
+            return tab
         from .launcher import command
         from .wps_intent import parse as wps_plan
         from .features import parse as feature
@@ -195,6 +199,85 @@ class Service(QObject):
         self.app_until = time.monotonic()+300
         if self.app_context!='WPS':
             self.writer_until = 0
+
+    def close_tab(self,cmd):
+        from PySide6.QtWidgets import QInputDialog
+        from . import tab_close as tabs
+        pages = self.a.w.pages
+        local = cmd.app=='弦音'
+        with costs.step('find_tabs'):
+            choices = tabs.matches(cmd,tabs.internal(pages) if local else tabs.external(cmd.app))
+        if not choices:
+            costs.status('blocked')
+            return self.say('未找到匹配的标签页，未操作窗口。')
+        target = choices[0]
+        if len(choices)>1:
+            labels = [f'{i} · 窗口 {t.window} · 第 {t.number} 页 · {t.title[:100]}'
+                      for i,t in enumerate(choices,1)]
+            label,ok = QInputDialog.getItem(self.a,'关闭一个标签页','选择目标',labels,0,False)
+            if not ok or label not in labels:
+                costs.status('cancelled')
+                return self.say('已取消。')
+            target = choices[labels.index(label)]
+        title = target.title[:120].replace('<','＜').replace('>','＞').replace('\n',' ')
+        note = ''
+        if target.last:
+            note = '\n最后一页将换成首页。' if local else '\n这是最后一页，浏览器窗口也可能关闭。'
+        if self.closed or self.busy or not self.confirm(
+                f'只关闭 {cmd.app} 的第 {target.number} 个标签页？\n{title}{note}\n请先保存页面里的输入。'):
+            costs.status('cancelled')
+            return self.say('已取消。')
+        if self.closed or self.busy:
+            costs.status('busy')
+            return
+        if not local:
+            return self.submit(lambda stop:tabs.close_external(cmd.app,target,stop))
+        if target not in tabs.internal(pages):
+            costs.status('blocked')
+            return self.say('标签页已变化，未操作。')
+        # Ask Chromium first, so an applicable beforeunload prompt can run.
+        from PySide6.QtCore import QTimer
+        view = target.key[0]
+        page = view.page()
+        timer = QTimer(page)
+        timer.setSingleShot(True)
+        op = costs.current.get()
+        if op:
+            op.queued = True
+        def finish(status):
+            if op and not op.closed and not op.finish(status) and not self.closed:
+                self.say('本次操作成本未能写入本机日志。')
+        def destroyed(*_):
+            finish('unverified')
+        def detach():
+            page.destroyed.disconnect(destroyed)
+            timer.stop()
+            page.windowCloseRequested.disconnect(accepted)
+            timer.deleteLater()
+        def timeout():
+            detach()
+            finish('unverified')
+            if not self.closed:
+                self.say('未核实标签页关闭，未重试。')
+        def accepted():
+            detach()
+            if not self.closed and target in tabs.internal(pages):
+                pages.close(target.number-1)
+                finish('verified')
+                self.say('已关闭所选标签页。')
+            else:
+                finish('blocked')
+        timer.timeout.connect(timeout)
+        page.windowCloseRequested.connect(accepted)
+        page.destroyed.connect(destroyed)
+        timer.start(15000)
+        try:
+            with costs.step('close_one_tab'):
+                page.triggerAction(page.WebAction.RequestClose)
+        except Exception:
+            detach()
+            finish('error')
+            raise
 
     def exit_app(self,app):
         from . import closing
@@ -380,6 +463,9 @@ class Service(QObject):
             return self.say("正在操作桌面，可先打断。")
         from .wps_intent import Plan
         from .features import Request
+        from .tab_close import CloseTab
+        if isinstance(cmd,CloseTab):
+            return self.close_tab(cmd)
         if isinstance(cmd,Request):
             return self.feature(cmd,spoken)
         if isinstance(cmd,Plan):
