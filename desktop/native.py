@@ -51,10 +51,26 @@ class Target:
     hwnd: int
     process: int
     name: str
+    control: int = 0
 
     @classmethod
     def bind(cls, hwnd):
-        return cls(hwnd, pid(hwnd), title(hwnd).lstrip('*'))
+        process, name = pid(hwnd), title(hwnd).lstrip('*')
+        control = 0
+        try:
+            control = editor(hwnd)
+        except RuntimeError:
+            pass
+        return cls(hwnd, process, name, control)
+
+    def background_ready(self):
+        if not self.control or not self.valid() or u.GetForegroundWindow()==self.hwnd:
+            return False
+        try:
+            return (bool(u.IsWindowEnabled(self.hwnd)) and pid(self.control)==self.process
+                    and editor(self.hwnd)==self.control)
+        except RuntimeError:
+            return False
 
     def valid(self):
         return bool(self.name and self.process and pid(self.hwnd)==self.process
@@ -71,11 +87,13 @@ class Target:
 
 
 def editor(hwnd):
+    if cls(hwnd).lower()!="notepad":
+        raise RuntimeError("不是记事本")
     handles = [h for h in windows(hwnd)
                if cls(h).lower() in ('edit','richedit50w','richeditd2dpt','richedit20w')
                and not u.GetWindowLongW(h,-16) & (0x20 | 0x800)
                and u.IsWindowEnabled(h)]
-    if len(handles)!=1 or cls(hwnd).lower()!='notepad':
+    if len(handles)!=1:
         raise RuntimeError("未找到唯一的记事本编辑区")
     return handles[0]
 
@@ -110,6 +128,8 @@ def replace_line(hwnd, index, value, before, valid):
     if (lo.value,hi.value)!=(start,end) or not valid() or editor(hwnd)!=handle or read_lines(hwnd)!=before:
         raise RuntimeError("选择范围不一致")
     data = c.create_unicode_buffer(value)
+    if not valid():
+        raise RuntimeError("写入前目标已变化")
     message(handle,0xc2,1,c.addressof(data))
 
 

@@ -73,6 +73,31 @@ class Execution(TestCase):
                     store.close()
             self.native.read_lines.assert_called_once()
 
+    def test_background_isolation(self):
+        action = parse('后台 混合 替换第2行为NEW')
+        self.assertTrue(action.background)
+        self.assertEqual(parse('后台 视觉 读取'),Action('visual',background=True))
+        self.native.read_lines.side_effect = RuntimeError
+        self.assertEqual(execute(self.target,action,self.stop).status,'blocked')
+        self.visual.read_lines.assert_not_called()
+        self.uia.read_lines.assert_not_called()
+        self.target.foreground.assert_not_called()
+
+    def test_background_visual_only(self):
+        self.visual.read_background.side_effect=[self.rows,self.rows,self.after]
+        r=execute(self.target,parse('后台 纯视觉 替换第2行为NEW'),self.stop)
+        self.assertEqual((r.status,r.channel),('verified','visual'))
+        self.visual.type_background.assert_called_once()
+        self.visual.replace_line.assert_not_called()
+        self.native.read_lines.assert_not_called()
+        self.uia.read_lines.assert_not_called()
+
+    def test_background_takeover(self):
+        self.target.background_ready.side_effect=[True,True,False]
+        self.native.read_lines.return_value = self.rows
+        self.assertEqual(execute(self.target,parse('后台 学习 替换第2行为NEW'),self.stop).status,'blocked')
+        self.native.replace_line.assert_not_called()
+
     def test_unknown_command(self):
         self.assertIsNone(parse('删除全部'))
         self.assertIsNone(parse('替换第0行为XX'))

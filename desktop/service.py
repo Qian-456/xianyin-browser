@@ -14,17 +14,20 @@ from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
 HELP = """桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
-绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
+后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
 
 
 def parse(text):
+    background = text.startswith('后台 ')
+    if background:
+        text = text[3:].lstrip()
     match = re.fullmatch(r'(?:(混合|纯视觉|视觉|学习)\s*)?(读取|替换第([1-9]\d{0,4})行为(.{1,300}))',text)
     if not match:
         return None
     mode,_,index,value = match.groups()
-    return Action(MODES[mode or '混合'], int(index)-1 if index else None, value)
+    return Action(MODES[mode or '混合'], int(index)-1 if index else None, value, background)
 
 
 def describe_file(path):
@@ -185,17 +188,42 @@ class Service(QObject):
                     store.close()
             return self.submit(skills)
         t = self.target
+        if cmd=='后台 导出副本' and not spoken:
+            if not t or not t.background_ready():
+                return self.say('请先绑定后台记事本。')
+            path,_ = QFileDialog.getSaveFileName(self.a,'新建 UTF-8 文本副本，无法覆盖已有文件','','文本 (*.txt)')
+            if not path or Path(path).suffix.lower()!='.txt':
+                return
+            def save(cancelled):
+                r = execute(t,Action('hybrid',background=True),cancelled)
+                if r.status!='verified' or not t.background_ready() or cancelled():
+                    return '文档已变化，未导出。'
+                dst = Path(path)
+                data = '\r\n'.join(r.lines).encode('utf-8')
+                if native.read_lines(t.hwnd)!=list(r.lines) or cancelled() or not t.background_ready():
+                    return '编辑区已变化，未导出。'
+                with dst.open('xb') as f:
+                    f.write(data)
+                if dst.read_bytes()!=data:
+                    return '副本未通过核验，请检查。'
+                return '已导出 UTF-8 副本 '+str(dst)
+            return self.submit(save)
         action = parse(cmd)
         if not (action or cmd in ('预览','控件')):
             return self.say(HELP)
         if not t or not t.valid():
             return self.say('请先用「桌面 窗口」选择并绑定未最小化的窗口。')
+        if action and action.background and (spoken or not t.background_ready()):
+            return self.say('后台操作只接受文字指令，请重新绑定未最小化、未被占用的记事本测试副本。')
         if action and action.index is not None:
-            if not self.confirm(f'{t.name}\n第 {action.index+1} 行改为「{action.value}」？\n请确认是测试副本。视觉输入要求从首行完整可见，无折行或空行。'):
+            kind = '后台 · 仅操作测试副本' if action.background else '前台'
+            if action.background and action.mode=='visual':
+                kind += ' · 逐键输入可能中断，限每行一个英文单词的合成测试页'
+            if not self.confirm(f'{kind} · {t.name}\n第 {action.index+1} 行改为「{action.value}」？\n请确认是测试副本。视觉输入要求从首行完整可见，无折行或空行。'):
                 return self.say('已取消。')
         if self.busy or self.target!=t or not t.valid():
             return self.say('目标已变化，请重新选择。')
-        if action:
+        if action and not action.background:
             t.activate()
         def run(cancelled):
             if not t.valid() or cancelled():
@@ -208,7 +236,8 @@ class Service(QObject):
                     from .uia import inspect_window
                     data = '\n'.join(f"{r['role']}  {r['name']}" for r in inspect_window(t.hwnd))
                 return data if t.valid() else '窗口已变化。'
-            time.sleep(.18)
+            if not action.background:
+                time.sleep(.18)
             store = SkillStore(self.db) if action.mode=='learning' else None
             try:
                 return execute(t,action,cancelled,store,native.version(t.process))

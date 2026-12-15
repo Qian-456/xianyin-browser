@@ -13,6 +13,7 @@ class Action:
     mode: str
     index: int | None = None
     value: str | None = None
+    background: bool = False
 
     @property
     def intent(self):
@@ -37,7 +38,9 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
     def event(label):
         result.events.append((label, round(1000*(monotonic()-start),2)))
     def valid():
-        return not cancelled() and target.foreground() and monotonic()-start < 25
+        if cancelled() or monotonic()-start >= 25:
+            return False
+        return target.background_ready() if action.background else target.foreground()
     def guard():
         if not valid():
             raise RuntimeError('stale')
@@ -46,10 +49,16 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
             raise ValueError("unsupported target")
         if action.mode!='learning':
             store = None
-        key = ('notepad.exe', version, 'local', action.intent)
+        app = 'notepad.background' if action.background else 'notepad.exe'
+        key = (app, version, 'local', action.intent)
         learned = store.plan(*key) if store else None
         result.reused = bool(learned)
         routes = ('visual',) if action.mode=='visual' else ('win32','uia','visual')
+        if action.background:
+            routes = ('visual',) if action.mode=='visual' else ('win32',)
+            if learned and learned.channels!=routes:
+                learned = None
+                result.reused = False
         plan = learned or Workflow(action.intent, routes)
         steps = plan.bind(action.index,action.value)
         if action.index is not None and (not action.value or len(action.value)>300):
@@ -68,7 +77,11 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
                     from . import uia as adapter
                 else:
                     from . import visual as adapter
-                lines = adapter.read_lines(target.hwnd)
+                def observe():
+                    if route=='visual' and action.background:
+                        return adapter.read_background(target)
+                    return adapter.read_lines(target.hwnd)
+                lines = observe()
                 if not lines:
                     raise RuntimeError('empty')
                 result.channel = route
@@ -92,18 +105,20 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
                     import re
                     if not re.fullmatch('[A-Za-z]{2,48}',value):
                         raise ValueError('visual edit requires ASCII words')
-                    if adapter.read_lines(target.hwnd)!=lines:
+                    if observe()!=lines:
                         raise RuntimeError('changed')
                 guard()
                 event("apply")
                 attempted = True
                 if route=='win32':
                     native.replace_line(target.hwnd,index,value,lines,valid)
+                elif action.background:
+                    adapter.type_background(target,index,value,lines,valid)
                 else:
                     adapter.replace_line(target.hwnd,index,value,valid)
                 sleep(.2 if route=='visual' else .08)
                 guard()
-                lines = adapter.read_lines(target.hwnd)
+                lines = observe()
                 if lines!=expected:
                     raise RuntimeError("postcondition")
             else:

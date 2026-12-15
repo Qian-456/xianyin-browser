@@ -13,6 +13,8 @@ from unittest.mock import patch
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError("Run without Python optimization")
     from desktop import native, visual
     os.environ["XY_TEST_PROFILE"] = "XYDesktopSynthetic"
     from live_web import w, wait

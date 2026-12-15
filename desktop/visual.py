@@ -207,3 +207,42 @@ def replace_line(hwnd: int, index: int, value: str, valid: Callable[[], bool]) -
         if any(_user().GetAsyncKeyState(key) & 0x8000 for key in (1, 2, 16, 17, 18, 91, 92)):
             raise RuntimeError('visual_user_input')
         _send(events)
+
+
+def read_background(target):
+    """Pixels only. Bound child identity/geometry is used for cropping and safety."""
+    if not target.background_ready():
+        raise RuntimeError('visual_background_stale')
+    lines = _recognize(_crop(target.hwnd,target.control))
+    if not target.background_ready():
+        raise RuntimeError('visual_background_changed')
+    return lines
+
+
+def type_background(target, index, value, before, valid):
+    """Direct key events only to a bound inactive synthetic editor, never SendInput."""
+    from .native import message
+    if not 0 <= index < len(before) <= 32 or not re.fullmatch('[A-Za-z]{2,48}',value):
+        raise ValueError('visual_unsupported_edit')
+
+    def send(op,key,flags):
+        if not valid() or not target.background_ready():
+            raise RuntimeError('visual_stale_target')
+        if any(_user().GetAsyncKeyState(k)&0x8000 for k in (1,2,16,17,18,91,92)):
+            raise RuntimeError('visual_user_input')
+        message(target.control,op,key,flags)
+
+    def press(key):
+        flags = 1 | (int(_user().MapVirtualKeyW(key,0)) << 16) | (1<<24)
+        send(0x100,key,flags)
+        send(0x101,key,flags|0xc0000000)
+
+    for _ in before:
+        press(38)
+    for _ in range(index):
+        press(40)
+    press(36)
+    for _ in before[index]:
+        press(46)
+    for letter in value:
+        send(0x102,ord(letter),1)
