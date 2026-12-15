@@ -456,3 +456,9 @@ Realtime 会话就绪后中位 0.639 秒，视觉 3200、静音 70 Token，另�
 撤回 7c2aab9 引入的二次转发、命令和依赖。保留原生 Realtime 与网页工具逐步交互，外部调用方可直接使用原有 xy。验收为目录恢复 105 个叶子、顾问入口不可用、原有工具与网页回归通过。
 
 目录及语音工具检查通过，test_xy 10 项、test_voice_sources、execution_test、check_xy_web 均通过。Qt 离屏 GPU 警告未影响测试。除迭代记录外，暂存内容与接入前的 18c9273 一致。未调用在线模型或测试麦克风。
+
+## 2026-12-16 · 指令到首个动作、开源协作与 CI
+目标是明确 Windows 实时语音定位，比较 OpenDive 等项目的技术分工，提供首批贡献入口。验收为 README 区分当前能力与目标，贡献者能在无密钥环境复现离线检查，Linux 与 Windows 的覆盖范围和未测项写清。
+
+复查桌面入口 desktop.cmd → app.py、评测导入 evaluation/xy_research.py，确认已有 CLI 和语音入口的覆盖差异。参照 OpenDive、OpenSkydive 和 OpenAI 的公开说明，未复制实现或实测竞品。补充 README、技术路线对照、六个贡献任务、Issue / PR 模板。未改变产品调用。
+最初 Linux 全量候选用例有四项缺 Pillow 或 websockets，Windows 部分功能依赖 Qt。将仅标准库的检查独立为 ci_core.py，WSL Debian Python 3.13 与 Windows Python 3.12 各通过 23 项和许可检查。Windows 加测 test_features 6 项及 test_voice_sources 均通过。校正 YAML 引号后解析与相对链接检查通过。未运行 GitHub 托管环境、真实通话、WPS 或竞品对照。
