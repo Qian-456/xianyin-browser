@@ -121,6 +121,17 @@ def embedded_allowed(h,action,eligible):
     return bool(exe and exe not in browsers)
 
 
+def caption(node,control):
+    children = node.FindAll(2,control)
+    if children.Length!=1:
+        return None
+    child = children.GetElement(0)
+    if (child.CurrentControlType==50020 and not child.CurrentIsPassword
+            and child.CurrentIsEnabled and not child.CurrentIsOffscreen):
+        return classify(50000,child.CurrentName or '')
+    return None
+
+
 def inspect(h,pid,action,want):
     from . import native
     from pywinauto.uia_defines import IUIA
@@ -139,6 +150,7 @@ def inspect(h,pid,action,want):
         return ['window']
     nodes = [(UIAElementInfo(h).element.BuildUpdatedCache(cache),False)]
     found,labels = [],set()
+    unnamed = []
     limit = False
     eligible = named = documents = 0
     for node,in_bar in nodes:
@@ -157,6 +169,8 @@ def inspect(h,pid,action,want):
             eligible += 1
             named += bool(name)
             key = read_key(node,kind,name,True)
+            if not name and not key and kind==50000:
+                unnamed.append(node)
             if key:
                 labels.add(key)
                 if key==want:
@@ -188,7 +202,15 @@ def inspect(h,pid,action,want):
     if not valid():
         return ['window']
     if action=='统计':
-        return ['counts',len(nodes),eligible,named,int(limit),documents]
+        return ['counts',len(nodes),eligible,named,int(limit),documents,len(unnamed)]
+    # Some providers wrap icon buttons around one accessible caption.
+    if action in ('找到','列出') and not limit:
+        for node in unnamed:
+            key = caption(node,control)
+            if key:
+                labels.add(key)
+                if key==want:
+                    found.append((50000,node))
     if action=='列出':
         return ['listed',*sorted(labels)] if labels else ['missing']
     if limit:
@@ -200,7 +222,8 @@ def inspect(h,pid,action,want):
     kind,node = found[0]
     if action=='找到':
         if (node.CurrentIsOffscreen or not node.CurrentIsEnabled or node.CurrentIsPassword
-                or node.CurrentControlType!=kind or read_key(node,kind,node.CurrentName or '')!=want
+                or node.CurrentControlType!=kind or (read_key(node,kind,node.CurrentName or '')!=want
+                    and (kind!=50000 or node.CurrentName or caption(node,control)!=want))
                 or not valid()):
             return ['window']
         return ['found',ROLES.get(kind,'BarItem')]

@@ -88,3 +88,19 @@ class Discovery(unittest.TestCase):
         self.assertEqual(narrow_menu([a,b]),[b])
         self.assertEqual(narrow_menu([a,b,c]),[b,c])
         self.assertEqual(narrow_menu([a,a]),[a,a])
+
+    def test_caption_requires_single_text_child(self):
+        from unittest.mock import Mock
+        from desktop.feature_probe import caption
+        text = Mock(CurrentControlType=50020,CurrentIsPassword=False,CurrentIsOffscreen=False,
+                    CurrentIsEnabled=True,CurrentName='设置')
+        node = Mock()
+        kids = node.FindAll.return_value
+        kids.Length = 1
+        kids.GetElement.return_value = text
+        self.assertEqual(caption(node,None),'设置')
+        kids.Length = 2
+        self.assertIsNone(caption(node,None))
+        kids.Length = 1
+        text.CurrentIsPassword = True
+        self.assertIsNone(caption(node,None))
