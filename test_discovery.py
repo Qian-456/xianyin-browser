@@ -80,3 +80,11 @@ class Discovery(unittest.TestCase):
             self.assertTrue(embedded_allowed(1,'列出',0))
             self.assertFalse(embedded_allowed(1,'打开',0))
             self.assertFalse(embedded_allowed(1,'找到',1))
+
+    def test_menu_specificity_keeps_ties(self):
+        from desktop.feature_probe import narrow_menu
+        from types import SimpleNamespace
+        a,b,c = [(50000,SimpleNamespace(CurrentName=n)) for n in ('更多','主菜单','Main Menu')]
+        self.assertEqual(narrow_menu([a,b]),[b])
+        self.assertEqual(narrow_menu([a,b,c]),[b,c])
+        self.assertEqual(narrow_menu([a,a]),[a,a])

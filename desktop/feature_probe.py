@@ -54,6 +54,26 @@ def read_key(node,kind,name,cached=False):
     return key
 
 
+def specificity(key,raw):
+    if key!='菜单':
+        return 1
+    text = ''.join(raw.casefold().split())
+    # A generic "More" can be local to a panel. Prefer an explicit main menu.
+    if text in ('主菜单','mainmenu','应用菜单','appmenu'):
+        return 3
+    if text in ('菜单','menu','设置及其他','settingsandmore') or text.startswith('自定义及控制'):
+        return 2
+    return 1
+
+
+def narrow_menu(matches):
+    if len(matches)<2:
+        return matches
+    scored = [(specificity('菜单',node.CurrentName or ''),kind,node) for kind,node in matches]
+    best = max(value for value,_,_ in scored)
+    return [(kind,node) for value,kind,node in scored if value==best]
+
+
 def shell_items(document,api):
     # Only the first rows of a desktop shell. Never use these for invocation.
     from collections import deque
@@ -173,6 +193,8 @@ def inspect(h,pid,action,want):
         return ['listed',*sorted(labels)] if labels else ['missing']
     if limit:
         return ['limited']
+    if action=='找到' and want=='菜单':
+        found = narrow_menu(found)
     if len(found)!=1:
         return ['multiple' if found else 'missing']
     kind,node = found[0]
