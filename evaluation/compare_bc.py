@@ -150,6 +150,9 @@ def run(root,arm,n,tag):
     tasks=subset()
     if not 1<=n<=len(tasks):raise ValueError('invalid training index')
     task=tasks[n-1];goal=task['confirmed_task']
+    if arm=='B' and tag.isalnum() and task['category']=='InteractionTests':
+        from fixture_lane import run_fixture
+        return run_fixture(task,root,n,tag,Trace)
     if task['category'] not in ('OM2W2','GAIA','BrowseComp','WebBenchREAD') or arm not in ('B','C') or not tag.isalnum():raise ValueError('read-only research only')
     urls=list(dict.fromkeys(x.rstrip('.,);') for x in re.findall(r'https?://[^\s"<>]+',goal)))
     if any(not public.public_url(u) for u in urls):raise ValueError('source needs manual review')

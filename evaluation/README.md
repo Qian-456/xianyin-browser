@@ -1,5 +1,9 @@
 # 千问双组对照与本地回放
 
+在本机数据目录执行 `python PATH/baseline_report.py . base75d86 private-baseline75 forms2 forms3`，使用已有进度、回放和人工复核记录生成 CSV 与 HTML。可选的补测标签单独统计。使用 `python PATH/trace_waste.py private-xy-base75d86-B` 估计重复动作相关调用量，不等于可节省量。PATH 为本目录路径。
+
+B 的 InteractionTests 入口仅接受指定模拟域的单条挑战页地址。使用合成资料，预检失败不提交，仅在提交前后出现新的成功提示时记为页面通过。该指标与参考答案精确匹配及官方裁判分开。
+
 ## 降本实验
 
 执行 `python evaluation/trace_cost.py DATA` 生成逐题超时和循环诊断。按请求发出到日志清理估算最后未完成请求的等待，包含清理时间。110 秒预算从初始导航后开始检查，执行秒还包含建连和初始加载。超出 110 秒列仅用于比较墙钟时间。重复查询按小写及空白归一，新增链接依赖可见候选 URL，页面内容价值需要另行判断。
