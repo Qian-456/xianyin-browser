@@ -1,5 +1,9 @@
 # 弦音 Xianyin · Windows 实时语音助手
 
+**源码可见，个人工作可用。** 采用 [PolyForm Noncommercial 1.0.0](LICENSE) 和[个人工作额外许可](COMMERCIAL.md)。企业商用、向其他公司部署或集成销售，请先联系作者取得书面授权。邮箱 [qianjingchen76@gmail.com](mailto:qianjingchen76@gmail.com)，微信 `lumoabc123`。
+
+在仓库根目录运行 `.\xy.cmd list` 查看内部工具，`.\xy.cmd office ppt edit title --help` 查看单个操作。参见 [CLI 目录、会话用法与限制](CLI_CATALOG.md)。旧版 `xianyin_cli.py` 仍然接受原有 JSON 请求。
+
 **弦音现阶段只做实时语音助手。** 我们希望你说出目标后，能随时打断、补充要求，并听到助手核实过的结果。现有文字入口保留给调试和回归测试。
 
 举个我们想做通的例子。你说「查清三款软件的个人版价格，把来源和日期写进 WPS 表格」。网页上有月付和年付，Agent 要分清计价方式，记住还缺哪一项，最后核对表格里的数字和链接。集成分支已有浏览器和桌面工具，尚未验证整条语音流程。这个跨应用任务是我们邀请你一起完成的目标。

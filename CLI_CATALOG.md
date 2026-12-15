@@ -1,10 +1,44 @@
 # 弦音内部 CLI 能力目录
 
-按集成分支 fa896ea 的产品入口和独立工具盘点。下列路径是封装设计，尚未实现 xy 命令。只列可追溯的业务能力，不把测试夹具、私有评测工具、内部算法或每个界面按钮变成独立命令。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。105 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
-拟定用 `xy list` 查看根，用 `xy office list` 查看办公分组，用 `xy office ppt list` 查看 PPT 子组，用 `xy office ppt edit title --help` 获取参数。已知路径直接执行。每层只返回直接子项的名字、用途、类型和可用状态，缺依赖说明原因。能力 search 仅保留名称。目录中的缩进表示路径，同行逗号分隔同级叶子。
+在 PowerShell 的仓库根目录运行下面的命令。也可以用项目 Python 执行 `python -B xy.py` 加相同参数。目录缩进表示路径，逗号分隔同级叶子。list 只返回直接子项，help 与 --help 均可用，能力 search 仅预留。目录查询无需启动 Qt 或模型。
+
+```powershell
+.\xy.cmd list
+.\xy.cmd office list
+.\xy.cmd office ppt edit list
+.\xy.cmd office ppt edit title --help
+.\xy.cmd help office sheet report from-csv
+.\xy.cmd web form list
+```
+
+本地文件操作要求明确传入隔离单写者目录，输入输出均为相对路径。以下示例需要在 work 内预先放好自己的副本。PPT 编号从 1 开始，报表生成 ODS，转 XLSX 另需 LibreOffice。
+
+```powershell
+.\xy.cmd office ppt edit title --root .\work --src in.pptx --dst new.pptx --slide 1 --text 月度汇报
+.\xy.cmd office sheet report from-csv --root .\work --src data.csv --dst summary.ods --group-by 地区 --amount 金额
+.\xy.cmd office sheet ods read --root .\work --src summary.ods
+.\xy.cmd office export xlsx --root .\work --src summary.ods --dst summary.xlsx
+```
+
+### 会话操作
+
+`session_required` 表示需要先运行 `.\xy.cmd session`，在它明确打开的窗口选择目标，再在同一终端每行输入一个 JSON 字符串数组。没有后台端口，不接管其他已开的窗口。关闭窗口退出。不要将不可信文本直接传给终端。
+
+```json
+["web","form","list"]
+["web","page","inspect"]
+["web","form","filters"]
+["web","form","fill","--field","城市","--value","杭州"]
+["assistant","voice","interrupt"]
+```
+
+页面表单沿用现有确认框，支持可见的单选下拉框和日期、数字、搜索输入框。先观察页面再填写。会话 JSON 返回 id，异步网页操作可能有同一 id 的多条回执。requested 只表示交给窗口，桌面、报告、下载等以界面反馈和产物为准。observed 为观察，verified 才表示通过指定核验。unverified、blocked 和 error 均不能视为完成。遇到未核实的写入先检查副本或页面。独立文件动作一旦开始不会随语音打断回滚。ready 表示可分发，具体软件、窗口、文档和依赖仍需运行时检查。
+
+下表标记保留原功能来源，当前是否需要窗口以对应 --help 为准。
 
 | 标记 | 现状 |
 |---|---|
@@ -40,14 +74,14 @@ office
       write, append  D  写入或追加文字，受目标窗口限制
       save           D  按现有计划保存并检查 DOCX
   suite
-    wps, libreoffice D  请求打开文字、表格或演示组件
+    wps, libreoffice  D  请求打开文字、表格或演示组件
   export
     xlsx             D  ODS 转 XLSX
     docx             D  ODT 转 DOCX
     pdf              D  ODT、ODS、ODP、PPTX、DOCX、XLSX 转 PDF
 ```
 
-- **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。两条入口的定位方式不同。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
+- **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。text 仅接受弦音简版结构，edit 使用 python-pptx 处理受支持的实际文稿。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
 - **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 当前是转换输出或 PDF 转换输入，不能推断支持任意 Excel 单元格编辑、公式重算、排序或图表。CSV 汇总应回读明细、组数与总额。
 - **应用依赖** 见 [WPS 指令](desktop/wps_intent.py)、[文字执行](desktop/wps_writer.py)、[组件分发](desktop/feature_run.py)。export 依赖本机 LibreOffice。打开组件、完成文件写入、渲染保真分别核验。文件格式转换只在 export 注册一次。
 
@@ -140,4 +174,6 @@ assistant
 
 1. [Realtime](qwen_live.py) 当前为 qwen3.8-omni-flash-realtime。现有工具为 browser_open、browser_inspect、browser_follow、browser_control、xunye_read_fields、local_calc、end_call。参见[语音工具路由](voice.py)和[字段采集](app.py)。桌面转写另走助手路由。目录叶子不等于模型已注册工具。
 2. [网页 Planner](planning_model.py) 默认 qwen-flash，可用 XIANYIN_PLANNER_MODEL 配置。优先复用通话面板密钥，支持 DASHSCOPE_API_KEY。当前 JSON 输出，关闭深度思考。独立文件规划实验不改变桌面配置。
-3. 后续封装按“发现 → 绑定对象 → 执行 → 回读 → 语音反馈”验收。打断后先确认已有副作用，禁止把请求已发出播报为任务完成。真实通话与脚本结果分开记录。
+3. 按“发现 → 绑定对象 → 执行 → 回读 → 语音反馈”验收。打断后先确认已有副作用，禁止把请求已发出播报为任务完成。真实通话与脚本结果分开记录。web research query 复用普通网页搜索，不启动独立规划实验。
+
+回归入口为 `python -B -m unittest test_xy` 和 `python -B check_xy_web.py`。后者使用离屏合成页面及模拟用户确认。
