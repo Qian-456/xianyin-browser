@@ -93,20 +93,28 @@ def repeated(tools,kind,value):
     if kind=='search' and tools.search_run>=2:return True
     return (kind,query_key(value)) in tools.seen
 
-def research(tools,trace,first,root):
+def research(tools,trace,first,root,ranked=False):
+    from source_choices import pool
     from focus import CATALOG, MAP, focus
     if re.search(CATALOG+'|'+MAP,tools.goal,re.I):
         from compare_bc import Tree, PLAN as original, synthesize
         trace.data['route']='existing_specialist'
         return focus(tools,trace,Tree(),root,original.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
     nodes={};skip=set();tries={};last=first;stale=0
-    trace.data['route']='evidence'
+    trace.data['route']='ranked' if ranked else 'evidence'
     while not tools.stop:
         available=ready(nodes,skip)
         if nodes and not available:break
         current=available[0] if available else None
         state=dict(task=tools.goal,needs=nodes,active=current,last=last,history=tools.recent[-4:])
-        if current:
+        if ranked:
+            choices=pool(tools,nodes[current]['name'] if current else tools.goal)
+            trace.data.setdefault('choice_ids',[]).append([v[0] for v in choices])
+            state['last']={k:v for k,v in last.items() if k not in ('links','alternatives')}
+            if current:state['choices']=choices
+            else:state['last']['links']=choices
+            if not choices and tools.search_run<2:state['last']['next']='No relevant unread links. Search a distinct shorter clue.'
+        elif current:
             state['choices']=last.get('links') or tools.menu(tools.links,nodes[current]['name'])[:4]
             state['last']={k:v for k,v in last.items() if k not in ('links','alternatives')}
         if current and tools.pages:
@@ -134,8 +142,8 @@ def research(tools,trace,first,root):
         except ValueError as error:
             trace.data.setdefault('parse_errors',[]).append(dict(keys=list(delta),active=current,reason=str(error)))
             skip.add(active);continue
-        if repeated(tools,kind,value):
-            choices=tools.menu(tools.links,nodes[active]['name'])
+        if repeated(tools,kind,value) or (ranked and kind=='read' and int(value) not in {v[0] for v in choices}):
+            if not ranked:choices=tools.menu(tools.links,nodes[active]['name'])
             trace.data.setdefault('replans',[]).append([active,kind,value])
             if not choices or stale:
                 skip.add(active);stale=0
@@ -151,8 +159,6 @@ def research(tools,trace,first,root):
             s=result['id']
             last['excerpt']=excerpts({s:tools.pages[s]},nodes[active]['name']+' '+tools.goal,940)[s][1]
             last['links']=last.get('links',[])[:3]
-        if result.get('status') in ('empty','denied','challenge','restricted','unknown_id'):
-            last['alternatives']=tools.menu(tools.links,nodes[active]['name'])[:3]
         tries[active]=tries.get(active,0)+1
         if tries[active]>=5:skip.add(active)
     trace.data['deferred']=sorted(skip)

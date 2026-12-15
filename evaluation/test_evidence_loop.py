@@ -7,6 +7,19 @@ from compact_loop import page_key,query_key
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_source_scope_and_history(self):
+        from source_choices import pool
+        links={1:('https://docs.example.org/index','museum index'),
+               2:('https://example.org.invalid/museum','museum history'),
+               3:('https://example.org/search/early-modern-museum-history','history'),
+               4:('https://example.org/old','museum history')}
+        obs=[dict(action='search',value='site:example.org early modern museum history',links=[links[2]])]
+        tools=SimpleNamespace(log=dict(observations=obs),goal='early modern museum history',
+            links=links,blocked=set(),seen={('read',page_key(links[4][0]))})
+        self.assertEqual([x[0] for x in pool(tools,'museum')],[1])
+        tools.blocked={'example.org'}
+        self.assertEqual(pool(tools,'museum'),[])
+
     def test_compatibility(self):
         self.assertEqual(actions(dict(read=9),False),[dict(kind='read',value=9)])
         self.assertEqual(actions(dict(read=9,search='other'),False),[])
@@ -20,10 +33,15 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(setup([dict(name='a'),dict(name='b',after=['a'])])[2]['after'],[1])
 
     def test_delta_loop(self):
-        tools=SimpleNamespace(goal='Name the inventor',pages={},stop='',recent=[],seen=set(),log={'observations':[]},
-                              links={1:('https://example.org','article')},search_run=0)
+        for ranked in (True,False):
+            with self.subTest(ranked=ranked):self.check_delta_loop(ranked)
+
+    def check_delta_loop(self,ranked):
+        tools=SimpleNamespace(goal='Name the inventor',pages={},stop='',recent=[],seen=set(),blocked=set(),log={'observations':[]},
+                              links={1:('https://example.org','inventor article')},search_run=0)
         def execute(kind,value):
             if kind=='read':
+                tools.seen.add(('read',page_key(tools.links[int(value)][0])))
                 tools.pages['S1']=('https://example.org','inventor cited by the museum')
                 return dict(id='S1',status='loaded')
             return dict(matches=[])
@@ -34,7 +52,7 @@ class EvidenceTest(unittest.TestCase):
             dict(kind='find',value='museum'),
             dict(finish=True,quotes=[dict(id=1,source='S1',quote='inventor cited')]),
             dict(answer='unknown',support=['S1'],missing=['name'])]))
-        result=research(tools,trace,{},None)
+        result=research(tools,trace,{},None,ranked=ranked)
         self.assertEqual(result['status'],'partial')
         self.assertEqual(tools.execute.call_count,2)
         self.assertTrue(trace.ask.call_args_list[1].args[0].startswith(STEP))
