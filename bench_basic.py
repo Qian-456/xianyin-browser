@@ -121,11 +121,17 @@ def run_app(app,tasks,opt,folder,version):
             if result[0]=='listed':
                 found = result[1:]
         record['discovered'] = found
+        if opt.repeat_all:
+            req = parse(tasks[0].format(app=app))
+            measure(req,'repeat',lambda:perform(req,lambda:False))
         if opt.repeat:
             for template in tasks[1:]:
                 start = time.perf_counter()
                 req = parse(template.format(app=app))
-                measure(req,'repeat',lambda:perform(req,lambda:False),start)
+                check = measure(req,'repeat',lambda:perform(req,lambda:False),start)
+                if check[0]=='listed':
+                    found = sorted(set(found)|set(check[1:]))
+                    record['discovered'] = found
             from desktop.feature_run import probe,exposed
             h,pid = select_window(app)
             if h and exposed(h):
@@ -141,6 +147,10 @@ def run_app(app,tasks,opt,folder,version):
             for key in extra:
                 req = Request(app,'找到',key)
                 measure(req,'extra',lambda:perform(req,lambda:False))
+            if opt.repeat_all:
+                for key in extra:
+                    req = Request(app,'找到',key)
+                    measure(req,'extra_repeat',lambda:perform(req,lambda:False))
     finally:
         for h,pid in minimized:
             if native.pid(h)==pid and not native.u.IsIconic(h):
@@ -160,7 +170,10 @@ def main():
     parser.add_argument('--repeat',action='store_true')
     parser.add_argument('--verify-handoff',action='store_true')
     parser.add_argument('--local-ocr',action='store_true')
+    parser.add_argument('--repeat-all',action='store_true')
     opt = parser.parse_args()
+    if opt.repeat_all:
+        opt.repeat = opt.catalog = True
     os.environ['XY_LOCAL_OCR'] = '1' if opt.local_ocr else '0'
     os.environ['XY_OCR_SCOPE'] = opt.group
     root = Path(__file__).parent
