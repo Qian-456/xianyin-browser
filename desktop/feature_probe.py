@@ -1,10 +1,12 @@
 """Short-lived UIA navigation. Only canonical labels and status leave this process."""
 import json
+import os
 import re
 import sys
 import time
 from .features import KEYS,READ_ONLY
 
+META = {}
 ROLES = {50000:'Button',50003:'ComboBox',50031:'SplitButton',50004:'Edit',50011:'MenuItem',50019:'TabItem',50024:'TreeItem'}
 SKIP = {50008,50028,50029,50030,50036,50037}  # lists, grids, documents, title bars
 
@@ -233,6 +235,22 @@ def inspect(h,pid,action,want,raw=False):
         # Providers can mark toolbar wrappers as layout-only. A bounded second
         # read may expose their children. Do not merge different snapshots.
         return inspect(h,pid,action,want,True)
+    if (unnamed and not limit and not found and action in ('找到','列出')
+            and want!='搜索框' and os.getenv('XY_LOCAL_OCR')=='1' and valid()):
+        from .feature_ocr import observe
+        try:
+            started = time.perf_counter()
+            visual,tiles,cold = observe(h,unnamed,classify)
+            META.update(ocr_ms=round((time.perf_counter()-started)*1000,2),ocr_tiles=tiles,ocr_misses=cold,local_ocr_batches=int(cold>0))
+            if not valid():
+                return ['window']
+            if visual:
+                # Do not click or promote an uncorroborated OCR guess to UIA success.
+                META['visual_candidates'] = sorted(set(k for k,n in visual))
+                if action=='找到' and any(k==want for k,n in visual):
+                    return ['visual_hint']
+        except Exception:
+            META['ocr_unavailable'] = True
     if action=='列出':
         return ['listed',*sorted(labels)] if labels else ['missing']
     if limit:
@@ -285,8 +303,9 @@ def inspect(h,pid,action,want,raw=False):
 
 if __name__=='__main__':
     for line in sys.stdin.buffer:
+        META.clear()
         try:
             result = inspect(*json.loads(line))
         except Exception:
             result = ['provider']
-        print(json.dumps(result,ensure_ascii=True),flush=True)
+        print(json.dumps([result,META],ensure_ascii=True),flush=True)

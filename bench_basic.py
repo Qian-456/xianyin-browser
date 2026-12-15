@@ -78,6 +78,8 @@ def run_app(app,tasks,opt,folder,version):
     previous = json.loads(index.read_text('utf8')) if index.exists() else []
     counts = Counter()
 
+    hints = set()
+
     def measure(req,phase,fn,start=None):
         op = costs.Operation(folder/'operations.jsonl',*costs.identify(req),start=start,
                              group=opt.group,version=version)
@@ -87,6 +89,7 @@ def run_app(app,tasks,opt,folder,version):
                 result = fn()
         except Exception:
             result = ['provider']
+        hints.update(op.row.get('visual_candidates',[]))
         if not op.finish(result[0]):
             raise RuntimeError('cost log unavailable')
         record['rows'].append({k:op.row[k] for k in
@@ -131,7 +134,8 @@ def run_app(app,tasks,opt,folder,version):
                 if stats[0]=='counts':
                     record['probe_counts'] = stats[1:]
         if opt.catalog:
-            extra = queue(previous,found)
+            record['visual_candidates'] = sorted(hints)
+            extra = queue(previous,[*found,*hints])
             index.parent.mkdir(exist_ok=True)
             index.write_text(json.dumps(extra,ensure_ascii=False),'utf8')
             for key in extra:
@@ -155,7 +159,10 @@ def main():
     parser.add_argument('--catalog',action='store_true')
     parser.add_argument('--repeat',action='store_true')
     parser.add_argument('--verify-handoff',action='store_true')
+    parser.add_argument('--local-ocr',action='store_true')
     opt = parser.parse_args()
+    os.environ['XY_LOCAL_OCR'] = '1' if opt.local_ocr else '0'
+    os.environ['XY_OCR_SCOPE'] = opt.group
     root = Path(__file__).parent
     split = json.loads((root/'basic_split.json').read_text(encoding='utf-8-sig'))
     version = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()

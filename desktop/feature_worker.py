@@ -17,7 +17,7 @@ def drain(stream,results):
     except (ValueError,OSError):
         pass
     finally:
-        results.put(['provider'])
+        results.put((['provider'],{}))
 
 
 class Worker:
@@ -65,7 +65,10 @@ class Worker:
                 self.proc.stdin.flush()
                 while not stop() and time.monotonic()<deadline:
                     try:
-                        result = self.results.get(timeout=.06)
+                        result,meta = self.results.get(timeout=.06)
+                        op = costs.current.get()
+                        if op:
+                            op.row.update(meta)
                     except Empty:
                         continue
                     if result[0]=='provider':

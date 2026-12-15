@@ -129,3 +129,19 @@ class Discovery(unittest.TestCase):
         self.assertFalse(raw_fallback(False,'打开',set(),False,0))
         self.assertFalse(raw_fallback(False,'找到',{'菜单'},False,0))
         self.assertFalse(raw_fallback(False,'列出',set(),True,0))
+    def test_ocr_repeats_and_app_isolation(self):
+        from desktop import feature_ocr as ocr
+        from desktop.feature_probe import classify
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        tile = Image.new('RGB',(80,30),'white')
+        with tempfile.TemporaryDirectory() as folder,patch.object(ocr,'library',return_value=Path(folder)), \
+             patch.object(ocr,'recognize',return_value=['菜单']) as infer:
+            self.assertEqual(ocr.resolve([tile,tile],classify,'a'),(['菜单','菜单'],1))
+            self.assertEqual(ocr.resolve([tile],classify,'a'),(['菜单'],0))
+            self.assertEqual(ocr.resolve([tile],classify,'b'),(['菜单'],1))
+            tile.putpixel((1,1),(0,0,0))
+            self.assertEqual(ocr.resolve([tile],classify,'a'),(['菜单'],1))
+            self.assertEqual(infer.call_count,3)
+            self.assertTrue(all(p.read_text('utf8')=='菜单' for p in Path(folder).iterdir()))
