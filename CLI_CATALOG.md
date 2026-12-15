@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。105 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。120 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
@@ -42,6 +42,7 @@
 
 | 标记 | 现状 |
 |---|---|
+| N | 通过 [原生 Office CLI](OFFICE_NATIVE.md) 指定 microsoft / wps / libreoffice，操作可信副本 |
 | C | 已有独立 JSON CLI 动作，括号内为原操作名或参数 |
 | D | 桌面助手已接入，可能需要选文件、授权、绑定窗口或已安装软件 |
 | W | 需要弦音浏览器或助手会话，部分操作只有界面入口 |
@@ -52,6 +53,9 @@
 ```text
 office
   ppt
+    native
+      read, text, style, move  N  列出对象、修改文字、设置样式与位置
+      table-cell, notes, add-slide  N  写入表格、演讲者备注、追加幻灯片
     text
       read           T  按页读取 PPTX 文字
       replace        T  定位唯一匹配页，在副本替换文字
@@ -60,6 +64,10 @@ office
       content        C  修改正文占位符 (pptx_edit / content)
       table-row      C  替换整行单元格文字 (pptx_edit / table_row)
   sheet
+    native
+      read, write, formula  N  读写矩形区域，单格汇总公式与重算
+      style, format, sort  N  字体和对齐、数字格式、按数值列排序
+      clear, rename  N  清空区域内容、重命名工作表
     ods
       read           T  读取支持的 ODS 工作表与行
       replace        T  在副本中单次替换
@@ -82,7 +90,7 @@ office
 ```
 
 - **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。text 仅接受弦音简版结构，edit 使用 python-pptx 处理受支持的实际文稿。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
-- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 当前是转换输出或 PDF 转换输入，不能推断支持任意 Excel 单元格编辑、公式重算、排序或图表。CSV 汇总应回读明细、组数与总额。
+- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。原生 XLSX 操作使用 native，旧报表和转换路径保持独立。图表尚未支持。CSV 汇总应回读明细、组数与总额。
 - **应用依赖** 见 [WPS 指令](desktop/wps_intent.py)、[文字执行](desktop/wps_writer.py)、[组件分发](desktop/feature_run.py)。export 依赖本机 LibreOffice。打开组件、完成文件写入、渲染保真分别核验。文件格式转换只在 export 注册一次。
 
 ## web · 浏览器

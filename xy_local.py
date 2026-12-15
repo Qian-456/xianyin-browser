@@ -53,6 +53,9 @@ def document(key, src, dst, args):
 
 
 def execute(key, options):
+    if '.native.' in key:
+        from desktop.office_native import execute as native
+        return native(key, options)
     args = dict(options)
     leaf = key.split('.')[-1]
     if key.startswith('assistant.calc.'):

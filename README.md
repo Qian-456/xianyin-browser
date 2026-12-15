@@ -1,5 +1,7 @@
 # 弦音 Xianyin · Windows 实时语音助手
 
+[原生办公 CLI](OFFICE_NATIVE.md) 在 Windows 上通过 Microsoft Office、WPS 或 LibreOffice 读写 XLSX、PPTX 副本。使用 `.\xy.cmd office sheet native list` 或 `.\xy.cmd office ppt native list` 查看操作。该入口独立于语音工具注册。
+
 弦音原创代码与文档采用 [MIT 许可证](LICENSE)，允许个人和企业使用、修改、分发及商用。复制或分发软件或其实质性部分时，请保留版权声明和许可声明。第三方内容按各自许可使用，详见[架构参考与第三方声明](ACKNOWLEDGMENTS.md)。
 
 **合作联系**　欢迎交流应用适配、联合开发和企业部署支持。邮箱 [qianjingchen76@gmail.com](mailto:qianjingchen76@gmail.com) · 微信 `lumoabc123`。按 MIT 许可使用弦音无需事先联系。

@@ -1,0 +1,2 @@
+# Synthetic XLSX fixtures only
+XlsxWriter>=3.1,<4

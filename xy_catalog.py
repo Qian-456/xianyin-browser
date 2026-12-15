@@ -153,6 +153,38 @@ HINTS = dict(root='隔离单写者目录',src='相对源路径',dst='相对新�
              query='公开关键词',command='现有演示指令',name='目标名称')
 
 
+for family, title, rows in [
+    ('sheet','原生表格 XLSX',[
+        ('read','读取矩形区域','range'),
+        ('write','批量写入文字或数字','range values'),
+        ('formula','单格写入汇总公式并重算','range formula'),
+        ('style','设置区域字体与对齐','range bold size align'),
+        ('format','设置数字格式','range format'),
+        ('sort','区域按指定数值列排序，不含标题','range column order'),
+        ('clear','清空区域内容，保留格式','range'),
+        ('rename','重命名工作表','name')]),
+    ('ppt','原生演示 PPTX',[
+        ('read','列出对象名称和文字',''),
+        ('text','替换文本框或占位符的全部文字','shape text'),
+        ('style','设置文字字号、粗体和对齐','shape bold size align'),
+        ('move','移动对象到指定坐标','shape x y'),
+        ('table-cell','写入表格单元格','shape row column text'),
+        ('notes','替换演讲者备注正文','text'),
+        ('add-slide','追加一页并写入文本框','text')])
+]:
+    group('office.'+family+'.native',title,[
+        (name,label,'backend src '+('' if name=='read' else 'dst ')+
+         ('' if name=='add-slide' else ('sheet? ' if family=='sheet' else 'slide? '))+opts,
+         '仅读取临时副本' if name=='read' else '原生软件保存测试副本，回读目标后交付新文件')
+        for name,label,opts in rows],local=True)
+
+HINTS.update(backend='microsoft / wps / libreoffice，需安装指定软件',
+             sheet='工作表序号，从 1 开始，默认 1', shape='read 返回的唯一对象名',
+             range='A1 或 A1:B3，最多 10000 格', formula='例如 =SUM(B2:B5)，支持 SUM、AVERAGE、MIN、MAX、COUNT',
+             bold='yes / no',size='字号，6 到 96 磅',align='left / center / right',
+             format='0 / 0.00 / 0% / 0.00% / #,##0.00',column='区域内列号，从 1 开始',
+             order='asc / desc',x='距左侧磅数',y='距上侧磅数')
+
 def describe(path, active, group=False, brief=False):
     if group:
         prefix = path + '.' if path else ''
@@ -180,4 +212,8 @@ def describe(path, active, group=False, brief=False):
                       options={'--'+o.rstrip('?').replace('_','-'):
                                dict(required=not o.endswith('?'), hint=HINTS[o.rstrip('?')]) for o in spec.options},
                       check=spec.check, output='JSON；会话操作可能需要在窗口确认并等待反馈')
+    if not brief and '.native.' in path:
+        result['requires']='已安装的指定套件及 COM 或 UNO，PPT 另需 python-pptx'
+        if path.endswith('.write'):
+            result['options']['--values']['hint']='二维 JSON 数组，大小与区域一致'
     return result
