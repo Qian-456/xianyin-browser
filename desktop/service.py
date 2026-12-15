@@ -13,7 +13,7 @@ from . import native,costs
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
-HELP = """桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+HELP = """查看 WPS 的接口 / 查看 Chrome 版本 / 用 Markdown 打开文件 / 用 LibreOffice 导出 PDF\n桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
 后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
@@ -68,6 +68,7 @@ class Service(QObject):
         self.target = self.file = self.preview = self.last = None
         self.targets = []
         self.writer = None
+        self.office_session = None
         self.writer_until = 0
         self.app_context = None
         self.app_until = 0
@@ -98,6 +99,8 @@ class Service(QObject):
         self.cancel()
         if self.writer:
             self.pool.submit(self.writer.release)
+        if self.office_session:
+            self.pool.submit(self.office_session.close)
         self.pool.shutdown(wait=True)
         if self.running_cost:
             self.running_cost.finish('cancelled')
@@ -200,6 +203,8 @@ class Service(QObject):
             return self.say('已取消。')
         if self.busy or self.closed:
             return
+        if req.action=='文件接口':
+            return self.direct_file(req)
         link = None
         if req.action in ('打开','切换','列出','找到') and APPS[req.app] and not direct_page(req) and not windows(req.app):
             from .app_launch import shortcut
@@ -213,9 +218,46 @@ class Service(QObject):
         def run(stop):
             if link and not stop():
                 prepare(req.app,link,stop)
-            result = perform(req,stop)
+            if req.action=='组件' and req.app=='WPS':
+                from .direct import OfficeSession
+                if self.office_session is None:
+                    self.office_session = OfficeSession()
+                result = perform(req,stop,self.office_session)
+            else:
+                result = perform(req,stop)
             costs.status(result[0])
             return describe(req,result)
+        self.submit(run)
+
+    def direct_file(self,req):
+        from . import direct
+        exporting = req.feature.startswith('导出')
+        with costs.step('choose_source',tool=False):
+            src,_ = QFileDialog.getOpenFileName(self.a,'选择本地文件')
+        if not src or self.closed or self.busy:
+            costs.status('cancelled')
+            return
+        if exporting:
+            ext = '.'+req.feature[2:]
+            default = Path(src).with_suffix(ext)
+            with costs.step('choose_output',tool=False):
+                dest,_ = QFileDialog.getSaveFileName(self.a,'生成新文件',str(default),'*'+ext)
+            if not dest or self.closed or self.busy:
+                costs.status('cancelled')
+                return
+            if Path(dest).suffix.lower()!=ext or Path(dest).exists():
+                costs.status('blocked')
+                return self.say('请选择后缀为 '+ext+' 的新文件。')
+        def run(stop):
+            if exporting:
+                if direct.convert(src,dest,stop):
+                    costs.status('verified')
+                    return '已检查导出的文件结构 · '+dest
+                return '没有核实导出结果。'
+            if not stop():
+                direct.launch_file(req.app,src)
+                costs.status('requested')
+                return '已请求 '+req.app+' 打开所选文件，尚未核实窗口。'
         self.submit(run)
 
     def shortcut(self,query,spoken):

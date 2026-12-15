@@ -49,6 +49,14 @@ def main():
             assert [Path(x['source']).stem for x in clips]==list('CAB')
             assert [x['end_frame'] for x in clips]==[50,50,50]
             print('MLT creation verified')
+            with patch('desktop.direct.launch_file') as call,patch.object(QFileDialog,'getOpenFileName',return_value=(str(src),'')):
+                send('用Markdown打开文件')
+                call.assert_called_once_with('Markdown',str(src))
+            dest = root/'new.pdf'
+            with patch('desktop.direct.convert',return_value=True) as convert,patch.object(QFileDialog,'getOpenFileName',return_value=(str(src),'')),patch.object(QFileDialog,'getSaveFileName',return_value=(str(dest),'')):
+                send('用 LibreOffice 导出 PDF')
+                assert convert.call_args.args[:2]==(str(src),str(dest))
+            print('desktop direct file routes verified')
             from desktop import workbook
             csv=workbook.create_sample(root/'orders.csv')
             report=root/'orders.ods'

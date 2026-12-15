@@ -52,19 +52,61 @@ def new_office(app,kind,profile=None):
         return subprocess.Popen([*args,'--'+OFFICE_FLAGS[kind]])
 
 
-def create_com(kind):
-    # Caller owns the COM apartment and only the new document, never the whole suite.
-    from win32com.client import DispatchEx
-    require('WPS','新建'+kind,'com')
-    with costs.step('connect_com'):
-        app = DispatchEx(COM_APPS[kind])
-    with costs.step('new_document'):
-        group = getattr(app,{'文字':'Documents','表格':'Workbooks','演示':'Presentations'}[kind])
-        before = group.Count
-        doc = group.Add()
-        if not doc or group.Count!=before+1:
-            raise RuntimeError('count')
-    return app,doc
+class OfficeSession:
+    """One COM apartment per desktop worker. No user document is cached."""
+    def __init__(self):
+        self.apps = {}
+        self.owner = None
+
+    def connect(self,kind):
+        from threading import get_ident
+        import pythoncom
+        from win32com.client import DispatchEx
+        if self.owner is None:
+            pythoncom.CoInitialize()
+            self.owner = get_ident()
+        if self.owner!=get_ident():
+            raise RuntimeError('wrong apartment')
+        prog = COM_APPS[kind]
+        app = self.apps.get(prog)
+        if app is not None:
+            try:
+                with costs.step('check_connection'):
+                    if app.Version:
+                        return app
+            except Exception:
+                pass
+            self.apps.pop(prog,None)
+        with costs.step('connect_com'):
+            self.apps[prog] = DispatchEx(prog)
+        return self.apps[prog]
+
+    def create(self,kind,visible=False,stop=lambda:False):
+        require('WPS','新建'+kind,'com')
+        app = self.connect(kind)
+        if stop():
+            return app,None
+        if visible:
+            app.Visible = True
+        with costs.step('new_document'):
+            group = getattr(app,{'文字':'Documents','表格':'Workbooks','演示':'Presentations'}[kind])
+            before = group.Count
+            if stop():
+                return app,None
+            doc = group.Add()
+            if not doc or group.Count!=before+1:
+                raise RuntimeError('count')
+        return app,doc
+
+    def close(self):
+        if self.owner is not None:
+            from threading import get_ident
+            import pythoncom
+            if self.owner!=get_ident():
+                raise RuntimeError('wrong apartment')
+            self.apps.clear()
+            pythoncom.CoUninitialize()
+            self.owner = None
 
 
 def valid_export(path,ext):

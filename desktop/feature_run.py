@@ -101,23 +101,21 @@ def direct_page(req):
     return req.action=='打开' and req.app in ('Chrome','Edge') and req.feature in PAGES
 
 
-def perform(req,stop):
+def perform(req,stop,session=None):
     if stop():
         return ['stopped']
     if req.action=='查询':
         from .interfaces import query
         return query(req)
     if req.action=='组件':
-        return component(req,stop)
+        return component(req,stop,session)
     if direct_page(req):
         exe = browser_path(req.app)
         if not exe:
             return ['absent']
-        page = PAGES[req.feature]
-        if req.app=='Edge' and page=='bookmarks':
-            page = 'favorites'
+        from .direct import page_url
         with costs.step('browser_page'):
-            subprocess.Popen([str(exe),req.app.lower()+'://'+page+'/'])
+            subprocess.Popen([str(exe),page_url(req.app,req.feature)])
         return ['requested']
     if not APPS[req.app]:
         return ['launcher']
@@ -149,35 +147,19 @@ def perform(req,stop):
 
 
 @costs.timed('office_component')
-def component(req,stop):
+def component(req,stop,session=None):
     if req.app=='LibreOffice':
-        from .launcher import app_args
-        kind = {'表格':'calc','演示':'impress','文字':'writer'}[req.feature]
-        args = app_args(kind)
-        if not Path(args[0]).is_file():
-            return ['absent']
-        subprocess.Popen(args)
+        from .direct import new_office
+        new_office(req.app,req.feature)
         return ['requested']
-    import pythoncom
-    from win32com.client import DispatchEx
-    sheet = req.feature=='表格'
-    prog,cls = ('ket.Application','XLMAIN') if sheet else ('kwpp.Application','PP12FrameClass')
-    pythoncom.CoInitialize()
+    from .direct import OfficeSession
+    cls = 'XLMAIN' if req.feature=='表格' else 'PP12FrameClass'
+    office = session or OfficeSession()
     try:
         prior = set(native.windows())
-        with costs.step('connect',tool=False):
-            app = DispatchEx(prog)
-        if stop():
+        app,doc = office.create(req.feature,True,stop)
+        if stop() or doc is None:
             return ['stopped']
-        app.Visible = True
-        group = app.Workbooks if sheet else app.Presentations
-        count = group.Count
-        if stop():
-            return ['stopped']
-        with costs.step('new_blank',tool=False):
-            doc = group.Add()
-        if group.Count!=count+1 or doc is None:
-            return ['requested']
         from .wps_writer import show
         end = time.monotonic()+4
         while not stop() and time.monotonic()<end:
@@ -191,7 +173,8 @@ def component(req,stop):
             time.sleep(.06)
         return ['requested']
     finally:
-        pythoncom.CoUninitialize()
+        if session is None:
+            office.close()
 
 
 def describe(req,result):

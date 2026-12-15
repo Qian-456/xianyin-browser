@@ -61,3 +61,33 @@ class Interfaces(unittest.TestCase):
         from desktop import direct
         with self.assertRaises(ValueError):
             direct.require('网址导航','设置','page')
+
+
+    def test_file_intent(self):
+        self.assertEqual(parse('用 Markdown 打开文件'),Request('Markdown','文件接口','打开文件'))
+        self.assertEqual(parse('用LibreOffice导出PDF'),Request('LibreOffice','文件接口','导出pdf'))
+        self.assertIsNone(parse('用微信导出PDF'))
+        self.assertIsNone(parse('用Chrome打开文件 secret.txt'))
+
+    def test_session_reuses_server_but_not_documents(self):
+        from desktop import direct
+        from unittest.mock import Mock
+        session = direct.OfficeSession()
+        book = Mock(Version='1')
+        group = book.Workbooks
+        group.Count=0
+        def new_doc():
+            group.Count+=1
+            return Mock()
+        group.Add.side_effect = new_doc
+        try:
+            with patch.object(direct,'require'),patch('win32com.client.DispatchEx',return_value=book) as spawn:
+                a = session.create('表格')[1]
+                b = session.create('表格')[1]
+                self.assertIsNot(a,b)
+                self.assertEqual(spawn.call_count,1)
+                self.assertEqual(group.Count,2)
+                session.create('表格',stop=lambda:True)
+                self.assertEqual(group.Count,2)
+        finally:
+            session.close()

@@ -83,6 +83,12 @@ def parse(text,context=None):
                ''.join(text.strip(' 。！!？?').split()).casefold())
     if len(s)>80:
         return None
+    file_action = re.fullmatch(r'用(.+?)(打开文件|导出pdf|导出xlsx|导出docx)',s)
+    if file_action:
+        target = app_name(file_action[1])
+        if target and (file_action[2]=='打开文件' or target=='LibreOffice'):
+            return Request(target,'文件接口',file_action[2])
+        return None
     verb = re.match(r'切换到|切回|切到|最小化|最大化|还原|恢复|显示|打开|启动|找到|查找|定位|查看|列出|进入|在|把',s)
     op = verb[0] if verb else ''
     s = s[len(op):]
