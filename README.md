@@ -1,16 +1,58 @@
-# 弦音 · Xianyin Browser
+# 弦音 Xianyin · Windows 桌面操作助手
 
-Windows 浏览器助手原型。以页面文字、链接和表单状态驱动操作，支持千问实时语音、多步网页操作和本地计算。
+**我们想做一款成本更低的桌面操作助手，让弦音成为 Skydive 的替代选择。** 用户说出目标，Agent 在浏览器里找信息、持续规划下一步，也能直接操作电脑上的应用。
 
-## 启动
+举个我们想做通的例子。你说「查清三款软件的个人版价格，把来源和日期写进 WPS 表格」。网页上有月付和年付，Agent 要分清计价方式，记住还缺哪一项，最后核对表格里的数字和链接。今天，查网页和操作桌面分别在两个分支开发。这个跨应用任务是我们邀请你一起完成的目标。
 
-在 Windows 上安装 Python 3.12 和 Edge，在 PowerShell 中运行以下命令。
+## 两个方向，选一个开始
+
+| 分支 | 正在解决的问题 | 可以从哪里入手 |
+| --- | --- | --- |
+| [`main` · 浏览器 Agent](https://github.com/Qian-456/xianyin-browser/tree/main) | 让 Agent 看见关键文字、链接和表单状态。每次操作后根据新证据更新待办，在长任务里减少重复搜索和遗漏。 | [页面信息提取](https://github.com/Qian-456/xianyin-browser/blob/main/page_evidence.py) · [重新规划](https://github.com/Qian-456/xianyin-browser/blob/main/replanner.py) · [独立实验](https://github.com/Qian-456/xianyin-browser/tree/main/evaluation) |
+| [`feature/desktop-modes` · 桌面应用](https://github.com/Qian-456/xianyin-browser/tree/feature/desktop-modes) | 用一两步指令直接操作 Windows 应用。先找对窗口和控件，再执行和核对。逐个解决多窗口、同名按钮和加载延迟。 | [试用说明](https://github.com/Qian-456/xianyin-browser/blob/feature/desktop-modes/DESKTOP_GUIDE.md) · [指令解析](https://github.com/Qian-456/xianyin-browser/blob/feature/desktop-modes/desktop/features.py) · [控件定位](https://github.com/Qian-456/xianyin-browser/blob/feature/desktop-modes/desktop/feature_probe.py) |
+
+## 怎样判断是否更省钱
+
+我们关心**完成一件事要花多少钱、等多久**。在同一组任务和相同预算下，把失败和重试消耗的模型费用也算进总额，除以核验通过的任务数。同时报告成功率、耗时、Token 和工具调用次数。桌面端还要区分窗口首次出现和任务完成的时间。尚未完成和 Skydive 的同条件对照，低成本是项目目标。
+
+## 我们怎么测试
+
+**浏览器**参考 [BU Bench](https://github.com/browser-use/benchmark)。V1 的 100 题按类别固定为 75 道工程开发题和 25 道阶段验证题。下面的题号按 V1 原始顺序从 **1** 开始，表示分组，不代表通过。V2.1 的 200 题留作独立正式测试。
+
+| 类别 | 开发题号（每类 15 道） | 验证题号（每类 5 道） |
+|---|---|---|
+| WebBenchREAD | 2、3、4、5、6、8、10、11、12、14、15、16、17、19、20 | 1、7、9、13、18 |
+| OM2W2 | 21、22、24、27、29、31、32、33、34、35、36、37、38、39、40 | 23、25、26、28、30 |
+| InteractionTests | 41、42、45、46、47、48、49、50、51、54、55、56、57、58、59 | 43、44、52、53、60 |
+| GAIA | 61、62、63、64、65、66、68、70、71、72、73、76、77、79、80 | 67、69、74、75、78 |
+| BrowseComp | 82、84、85、86、87、89、91、92、93、94、95、96、97、99、100 | 81、83、88、90、98 |
+
+[查全部 100 题的脚本序号、原始下标及 task_id](BU_BENCH_V1.md) · [评测方法与防过拟合约定](EVALUATION_PLAN.md)
+
+**桌面**先在 [15 个本地应用](https://github.com/Qian-456/xianyin-browser/blob/feature/desktop-modes/basic_split.json) 上探索通用操作方法。用 11 个应用开发，固定代码后换 4 个应用检验。接下来再用 [OSWorld](https://os-world.github.io/) 评估迁移能力。我们保留失败项，不把测试题写进提示词或技能。
+
+## 从一个能复现的小问题加入
+
+- **做浏览器**。找一页带广告、重复链接和分页的模拟搜索结果，写一个用例，验证 Agent 能留下关键链接并避免重复访问。
+- **做桌面**。用空白窗口放两个同名的「设置」按钮，检查助手是否会停下来。也可以帮忙确认一个应用的「搜索」入口能否被准确定位。
+- **做评测**。在同一批开发任务上重放新旧方案，报告多完成了哪些任务，以及每次成功消耗多少时间和费用。
+
+不写代码也可以参与。欢迎[提交一个可复现的问题](https://github.com/Qian-456/xianyin-browser/issues/new)，写明分支、应用版本、一句操作指令、预期结果和实际表现。有修复时请向对应分支提交 PR，附上能复现问题的小测试。请用合成数据，去掉个人信息、密钥和真实账号内容。
+
+## 在本机试用
+
+准备 Windows、Python 3.12 和 Edge。克隆仓库后，选择想试的分支，再安装该分支的依赖。
 
 ```powershell
+git clone https://github.com/Qian-456/xianyin-browser.git
+Set-Location xianyin-browser
+git switch main
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
+
+当前是浏览器分支。可以先运行 `.\.venv\Scripts\python.exe test_search_evidence.py`，在离线模拟页面上检查搜索结果提取，不需要模型密钥。
 
 千问语音在通话面板输入百炼密钥，默认地域可留空工作空间。文字和语音共用浏览器的网页工具。续聊默认关闭，可在「记忆」中管理。另一个可选语音入口依赖独立安装的 Brah 和本地桥接，本仓库未附带该运行环境。
 
