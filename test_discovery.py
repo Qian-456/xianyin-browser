@@ -63,3 +63,11 @@ class Discovery(unittest.TestCase):
                                GetCurrentPropertyValue=lambda p:'主菜单' if p==30092 else '')
         self.assertEqual(read_key(node,50000,''),'菜单')
         self.assertIsNone(read_key(node,50000,'无关按钮'))
+
+    def test_fresh_and_cached_match(self):
+        from desktop.feature_probe import read_key
+        from types import SimpleNamespace
+        node = SimpleNamespace(CachedHelpText='主菜单',CachedAutomationId='',
+                               CurrentHelpText='设置',CurrentAutomationId='')
+        self.assertEqual(read_key(node,50000,'',True),'菜单')
+        self.assertEqual(read_key(node,50000,''),'设置')

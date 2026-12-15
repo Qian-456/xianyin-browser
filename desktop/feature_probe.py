@@ -33,12 +33,14 @@ def classify(kind,name,help_text='',identifier=''):
         return label
 
 
-def read_key(node,kind,name):
+def read_key(node,kind,name,cached=False):
     key = classify(kind,name)
     if key:
         return key
     try:
-        key = classify(kind,name,node.CurrentHelpText or '',node.CurrentAutomationId or '')
+        help_text = node.CachedHelpText if cached else node.CurrentHelpText
+        identifier = node.CachedAutomationId if cached else node.CurrentAutomationId
+        key = classify(kind,name,help_text or '',identifier or '')
         if not key and not name:
             # Legacy MSAA providers sometimes supply only a name or description.
             for prop in (30092,30094):
@@ -60,7 +62,8 @@ def inspect(h,pid,action,want):
     api = IUIA()
     cache = api.iuia.CreateCacheRequest()
     cache.TreeScope = 1
-    for prop in (30003,30010,30019,30022):
+    # One provider round trip per sibling group. Never request values or text patterns.
+    for prop in (30003,30010,30019,30022,30005,30011,30013):
         cache.AddProperty(prop)
     control = api.iuia.ControlViewCondition
     def valid():
@@ -83,10 +86,10 @@ def inspect(h,pid,action,want):
                 if want=='菜单':
                     found.append((kind,node))
         if (kind in ROLES or in_bar and kind==50025) and not node.CachedIsOffscreen:
-            name = node.CurrentName or ''
+            name = node.CachedName or ''
             eligible += 1
             named += bool(name)
-            key = read_key(node,kind,name)
+            key = read_key(node,kind,name,True)
             if key:
                 labels.add(key)
                 if key==want:
@@ -112,6 +115,10 @@ def inspect(h,pid,action,want):
         return ['multiple' if found else 'missing']
     kind,node = found[0]
     if action=='找到':
+        if (node.CurrentIsOffscreen or not node.CurrentIsEnabled or node.CurrentIsPassword
+                or node.CurrentControlType!=kind or read_key(node,kind,node.CurrentName or '')!=want
+                or not valid()):
+            return ['window']
         return ['found',ROLES.get(kind,'BarItem')]
     if want in READ_ONLY or kind not in ROLES:
         return ['unsupported']
