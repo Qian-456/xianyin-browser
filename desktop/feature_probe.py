@@ -54,6 +54,53 @@ def read_key(node,kind,name,cached=False):
     return key
 
 
+def shell_items(document,api):
+    # Only the first rows of a desktop shell. Never use these for invocation.
+    from collections import deque
+    root = document.CurrentBoundingRectangle
+    width,height = root.right-root.left,root.bottom-root.top
+    if width<200 or height<100:
+        return [],False
+    bottom = root.top+min(135,height//3)
+    cache = api.iuia.CreateCacheRequest()
+    for prop in (30003,30010,30019,30022,30001):
+        cache.AddProperty(prop)
+    pending = deque([(document,0)])
+    items = []
+    budget = 250
+    while pending:
+        parent,depth = pending.popleft()
+        children = parent.FindAllBuildCache(2,api.iuia.ControlViewCondition,cache)
+        budget -= children.Length
+        if budget<0:
+            return [],True
+        for i in range(children.Length):
+            node = children.GetElement(i)
+            kind = node.CachedControlType
+            if node.CachedIsPassword or not node.CachedIsEnabled or kind in SKIP:
+                continue
+            rect = node.CachedBoundingRectangle
+            if rect.top>=bottom or rect.bottom<=root.top:
+                continue
+            if kind in (50000,50003,50004,50011,50019,50031):
+                if (not node.CachedIsOffscreen and rect.left>=root.left and rect.right<=root.right
+                        and rect.right>rect.left and rect.bottom>rect.top and rect.bottom<=bottom):
+                    items.append(node)
+            elif kind in (50009,50010,50021,50025,50026,50033) and depth<9:
+                pending.append((node,depth+1))
+    return items,False
+
+
+def embedded_allowed(h,action,eligible):
+    if eligible or action not in ('统计','列出','找到'):
+        return False
+    from .feature_run import process_name
+    from .features import APPS
+    browsers = {exe for group in ('Chrome','Edge','360安全浏览器') for exe in APPS[group]}
+    exe = process_name(h)
+    return bool(exe and exe not in browsers)
+
+
 def inspect(h,pid,action,want):
     from . import native
     from pywinauto.uia_defines import IUIA
@@ -103,6 +150,21 @@ def inspect(h,pid,action,want):
         limit |= size>room
         nodes.extend((children.GetElement(i),kind in (50010,50021,50037))
                      for i in range(min(size,room)))
+    if documents==1 and embedded_allowed(h,action,eligible) and valid():
+        document = next(n for n,_ in nodes if n.CachedControlType==50030)
+        if not document.CachedIsPassword and document.CachedIsEnabled and not document.CachedIsOffscreen:
+            items,truncated = shell_items(document,api)
+            limit |= truncated
+            for node in items:
+                kind = node.CachedControlType
+                name = node.CurrentName or ''
+                eligible += 1
+                named += bool(name)
+                key = read_key(node,kind,name)
+                if key:
+                    labels.add(key)
+                    if key==want:
+                        found.append((kind,node))
     if not valid():
         return ['window']
     if action=='统计':

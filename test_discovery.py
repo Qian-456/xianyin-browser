@@ -71,3 +71,12 @@ class Discovery(unittest.TestCase):
                                CurrentHelpText='设置',CurrentAutomationId='')
         self.assertEqual(read_key(node,50000,'',True),'菜单')
         self.assertEqual(read_key(node,50000,''),'设置')
+
+    def test_shell_scope(self):
+        from desktop.feature_probe import embedded_allowed
+        with patch.object(fr,'process_name',return_value='chrome.exe'):
+            self.assertFalse(embedded_allowed(1,'找到',0))
+        with patch.object(fr,'process_name',return_value='app.exe'):
+            self.assertTrue(embedded_allowed(1,'列出',0))
+            self.assertFalse(embedded_allowed(1,'打开',0))
+            self.assertFalse(embedded_allowed(1,'找到',1))
