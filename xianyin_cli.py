@@ -74,6 +74,9 @@ def apply_one(root, action):
                 shutil.copyfileobj(source, output)
     elif op == 'zip':
         pack([local(root, n) for n in action['files']], dst)
+    elif op == 'pptx_edit':
+        from desktop.presentation import edit_copy
+        edit_copy(local(root, action['src']), dst, action['edits'])
     elif op == 'csv_report':
         from desktop.workbook import csv_report
         csv_report(local(root, action['src']), dst, action['group_by'],
