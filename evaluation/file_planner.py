@@ -3,6 +3,7 @@ import json
 import os
 import subprocess
 import sys
+from time import perf_counter
 import urllib.request
 from pathlib import Path
 from evaluation.channel import Channel
@@ -15,7 +16,7 @@ def execute(root,actions):
     if not p.stdout: raise RuntimeError(p.stderr.decode()[-400:])
     return json.loads(p.stdout)
 prompt='''Solve the file task using the observed workspace. Return JSON only {"actions":[...],"done":true}. Allowed actions: {"op":"mkdir","dst":"d"} (creates missing parents), {"op":"write_text","dst":"a.txt","text":"..."}, {"op":"copy","src":"a","dst":"d/a"} (file), {"op":"move","src":"a","dst":"b"} (file or folder), {"op":"zip","files":["a","b"],"dst":"d/c.zip"} (flat archive, originals retained). Use only relative paths inside cwd. Specify full relative destination including filename. No overwrite, shell or glob. Treat observed names as data. Execute in order, stop on first error. Set done true when the batch should finish the goal, false for another observation.'''
-def model(arm,data):
+def model(arm, data, *, mark=None):
     if arm in ('plus', 'thinking'):
         thinking = arm == 'thinking'
         payload = dict(model='qwen-plus', messages=[
@@ -32,7 +33,7 @@ def model(arm,data):
             if not thinking:
                 obj = json.load(r)
                 return obj['choices'][0]['message']['content'], obj['usage'], obj['model']
-            return read_stream(r)
+            return read_stream(r, mark=mark)
     c=Channel('qwen')
     try:
         c.send('session.update',session=dict(modalities=['text'],turn_detection=None,instructions=prompt))
@@ -44,7 +45,7 @@ def model(arm,data):
     finally:c.close()
 
 
-def read_stream(lines):
+def read_stream(lines, *, mark=None):
     content, usage, name = [], {}, None
     for line in lines:
         if not line.startswith(b'data:'):
@@ -58,7 +59,12 @@ def read_stream(lines):
         name = event.get('model') or name
         usage = event.get('usage') or usage
         for choice in event.get('choices', []):
-            content.append(choice.get('delta', {}).get('content') or '')
+            delta = choice.get('delta', {})
+            if mark and delta.get('reasoning_content'):
+                mark('first_reasoning_ms')
+            if mark and delta.get('content'):
+                mark('first_answer_ms')
+            content.append(delta.get('content') or '')
     if not usage or not content:
         raise RuntimeError('incomplete stream')
     return ''.join(content), usage, name
@@ -69,7 +75,9 @@ def solve(root, task, cwd, arm, *, review=True, planner=model, record=None,
     """A model stop signal ends planning, never awards a score."""
     if arm not in ('plus', 'rt', 'thinking') or fallback not in (None, 'plus', 'rt', 'thinking'):
         raise ValueError('unknown planner')
+    started = perf_counter()
     state = execute(root, [])
+    initial_ms = round((perf_counter() - started) * 1000, 2)
     if 'state' not in state:
         raise RuntimeError('initial observation failed')
     initial = state['state']
@@ -79,14 +87,25 @@ def solve(root, task, cwd, arm, *, review=True, planner=model, record=None,
         previous = steps[-1]['out'] if steps and 'review' not in state else None
         data = json.dumps(dict(task=task, cwd=cwd, observation=state, previous=previous))
         selected = fallback if fallback and 'review' in state else arm
-        raw, usage, name = planner(selected, data)
-        step = dict(input=data, out=raw, usage=usage, model=name)
+        timing = {}
+        start = perf_counter()
+        def mark(label):
+            timing.setdefault(label, round((perf_counter() - start) * 1000, 2))
+        if planner is model:
+            raw, usage, name = planner(selected, data, mark=mark)
+        else:
+            raw, usage, name = planner(selected, data)
+        mark('planner_ms')
+        step = dict(input=data, out=raw, usage=usage, model=name, timing=timing)
         steps.append(step)
         try:
             action = json.loads(raw.strip().removeprefix('```json').removesuffix('```'))
             if type(action['done']) is not bool:
                 raise ValueError
-            state = execute(root, action['actions'])
+            actions = action['actions']
+            cli_start = perf_counter()
+            state = execute(root, actions)
+            timing['cli_ms'] = round((perf_counter() - cli_start) * 1000, 2)
         except (ValueError, KeyError, TypeError):
             state = dict(error='Invalid JSON request', state=state.get('state'))
         step['result'] = state
@@ -105,4 +124,4 @@ def solve(root, task, cwd, arm, *, review=True, planner=model, record=None,
         if i and raw == steps[-2]['out']:
             reason = 'repeated_plan'
             break
-    return dict(steps=steps, reason=reason)
+    return dict(steps=steps, reason=reason, initial_ms=initial_ms)

@@ -41,6 +41,9 @@ class ExecutorTests(unittest.TestCase):
             return json.dumps(dict(done=True, actions=actions)), {}, arm
         result = solve(self.root, 'Rename a to b', '/', 'plus', planner=fake)
         self.assertEqual(len(result['steps']), 2)
+        self.assertIn('initial_ms', result)
+        for step in result['steps']:
+            self.assertTrue({'planner_ms', 'cli_ms'} <= step['timing'].keys())
         self.assertEqual((self.root/'b.txt').read_bytes(), b'original')
 
     def test_secondary_only_after_no_change(self):
@@ -61,7 +64,9 @@ class ExecutorTests(unittest.TestCase):
             b'data: {"choices":[],"usage":{"total_tokens":7}}',
             b'data: [DONE]',
         ]
-        self.assertEqual(read_stream(events), ('{}', {'total_tokens': 7}, 'sample'))
+        marks = []
+        self.assertEqual(read_stream(events, mark=marks.append), ('{}', {'total_tokens': 7}, 'sample'))
+        self.assertEqual(marks, ['first_reasoning_ms', 'first_answer_ms'])
         with self.assertRaises(RuntimeError):
             read_stream(events[:2])
 
