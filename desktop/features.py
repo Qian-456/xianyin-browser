@@ -85,7 +85,11 @@ def parse(text,context=None):
         return None
     # Closing always needs a named application, never inferred context.
     if not text.rstrip().endswith(('?', '？')):
-        close = re.fullmatch(r'(?:关闭|关掉|关了|关|退出)(.+?)(?:的?窗口)?|把(.+?)(?:的?窗口)?(?:关闭|关掉|关了|关上)',s)
+        quit_app = re.fullmatch(r'(?:彻底)?退出(.+)|把(.+?)(?:彻底)?退出',s)
+        if quit_app:
+            app = app_name(quit_app[1] or quit_app[2])
+            return Request(app,'退出') if app and APPS[app] else None
+        close = re.fullmatch(r'(?:关闭|关掉|关了|关)(.+?)(?:的?窗口)?|把(.+?)(?:的?窗口)?(?:关闭|关掉|关了|关上)',s)
         if close:
             app = app_name(close[1] or close[2])
             if app and APPS[app]:
