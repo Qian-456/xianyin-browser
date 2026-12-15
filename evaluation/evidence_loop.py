@@ -69,23 +69,51 @@ def record(nodes,items,pages):
         if q.strip() in pages[s][1] and not nodes[i].get('quote'):
             nodes[i].update(source=s,quote=q.strip())
 
-def excerpts(pages,topic,limit=5700):
+MEASURES=[
+    (r'\b(?:hours?|seconds?|minutes?|duration|pace|time|speed)\b',r'\b\d{1,3}:\d\d:\d\d\b'),
+    (r'\b(?:hours?|seconds?|minutes?|duration|pace|time|speed)\b',r'\b\d+\s*(?:hr|min|sec)\b'),
+    (r'\b(?:distance|length|height|area|miles?|kilometers?|km)\b',r'\d\s*(?:km|miles?|kilometers?|feet|metres?|acres?)\b'),
+    (r'\b(?:percent|percentage|rate)\b|%',r'\d\s*%'),
+    (r'\b(?:score|scored|points?|margin)\b',r'\b\d{1,3}\s*[-–]\s*\d{1,3}\b'),
+    (r'\b(?:price|cost|revenue|gross|sales)\b',r'[$€¥£]\s*\d'),
+]
+
+def excerpts(pages,topic,limit=5700,numeric=False):
     words=terms(topic)
+    patterns=[re.compile(pattern,re.I) for trigger,pattern in MEASURES if numeric and re.search(trigger,topic,re.I)]
+    meaningful=words-set('the when how from what who which for and use first have was its are with this that were'.split())
     parts=[]
     for s,(url,body) in pages.items():
         for k in range(0,len(body),350):
             chunk=body[k:k+380]
             score=len(words & terms(chunk)) + (k==0)
+            if patterns and meaningful & terms(chunk):
+                score+=sum(6 for pattern in patterns if pattern.search(chunk))
             parts.append((score,s,k,chunk))
-    out={}
-    for score,s,k,chunk in sorted(parts,key=lambda x:-x[0]):
+    out={};seen=set()
+    ordered=sorted(parts,key=lambda x:-x[0])
+    # Give each requested kind of measure one relevant passage before filling by score.
+    front=[]
+    for pattern in patterns:
+        best=next((row for row in ordered if pattern.search(row[3]) and meaningful & terms(row[3])),None)
+        if best and best not in front:front.append(best)
+    for score,s,k,chunk in front+ordered:
         if limit<=0:break
         if not score and s in out:continue
+        if numeric and chunk in seen:continue
         chunks=out.setdefault(s,[])
         if len(chunks)>=5:continue
+        if numeric:seen.add(chunk)
         chunks.append((k,chunk[:limit]))
         limit-=len(chunk)
-    return {s:[pages[s][0],' … '.join(t for _,t in sorted(xs))] for s,xs in out.items()}
+    def join(chunks):
+        pieces=[];end=-1
+        for offset,text in sorted(chunks):
+            if numeric and offset<=end:pieces[-1]+=text[end-offset:]
+            else:pieces.append(text)
+            end=max(end,offset+len(text))
+        return ' … '.join(pieces)
+    return {s:[pages[s][0],join(xs)] for s,xs in out.items()}
 
 def repeated(tools,kind,value):
     if kind=='read':
@@ -119,7 +147,7 @@ def final_read(tools,spec):
         options.append((len(anchor),len(shared),-i))
     if options:return -max(options)[-1]
 
-def research(tools,trace,first,root,ranked=False,directed=False,follow=False):
+def research(tools,trace,first,root,ranked=False,directed=False,follow=False,numeric=False):
     from requested_source import requested,choose,evidence,verify
     from source_choices import pool
     from focus import CATALOG, MAP, focus
@@ -207,7 +235,7 @@ def research(tools,trace,first,root,ranked=False,directed=False,follow=False):
             extra=tools.execute('read',str(link))
             trace.data['final_read']=dict(link=link,id=extra.get('id'),status=extra.get('status'))
     if not tools.pages:return dict(answer='',status='no_evidence',missing=list(nodes))
-    sources=excerpts(tools.pages,tools.goal+' '+' '.join(x['name'] for x in nodes.values()))
+    sources=excerpts(tools.pages,tools.goal+' '+' '.join(x['name'] for x in nodes.values()),numeric=numeric)
     packet=dict(task=tools.goal,needs=nodes,sources=sources)
     prompt=FINAL
     if spec:

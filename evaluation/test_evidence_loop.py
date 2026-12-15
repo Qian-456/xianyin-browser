@@ -7,6 +7,19 @@ from compact_loop import page_key,query_key
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_measures_and_duplicate_chunks(self):
+        body='rowing club race schedule '.ljust(350)+'rowing race finish 1:23:42 '+('x'*360)
+        pages={'A':('u',body),'B':('v',body)}
+        doc=excerpts(pages,'rowing club race time schedule',380,numeric=True)
+        self.assertIn('1:23:42',doc['A'][1])
+        self.assertLessEqual(len(doc['A'][1]),380)
+        wider=excerpts(pages,'rowing race time',1140,numeric=True)
+        self.assertEqual(sum(text.count('1:23:42') for _,text in wider.values()),1)
+        pages['C']=('y','rowing race club 30 km 2 min '.ljust(350)*15)
+        text=' '.join(x for _,x in excerpts(pages,'rowing race distance and time',1140,numeric=True).values())
+        self.assertIn('30 km',text)
+        self.assertIn('1:23:42',text)
+
     def test_final_read(self):
         from evidence_loop import final_read
         from requested_source import Source
