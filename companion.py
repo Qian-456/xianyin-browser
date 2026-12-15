@@ -131,8 +131,7 @@ class Assistant(QWidget):
             b=btn(row,title,lambda n=n:tabs.setCurrentIndex(n),'pill');b.setCheckable(True);self.group.addButton(b,n)
         tabs.setTabText(0,'网页');tabs.insertTab(0,self,'对话')
         self.tasks=Notes(self.s,False);self.memory=Notes(self.s,True)
-        from agent_session import Session
-        self.session=Session(':memory:' if w.testing else None)
+        self._session=None
         self.remember=QCheckBox('本机续聊 · 显示最近 10 条，通话带入最近 5 条')
         self.remember.setChecked(self.s.value('carry',False,type=bool))
         self.remember.toggled.connect(self.carry)
@@ -259,6 +258,14 @@ class Assistant(QWidget):
     def send(self):
         s=self.entry.text().strip()
         if s:self.entry.clear();self.run(s)
+    @property
+    def session(self):
+        # Load the checkpoint stack only for users who actually use memory.
+        if self._session is None:
+            from agent_session import Session
+            self._session=Session(':memory:' if self.w.testing else None)
+        return self._session
+
     def restore_chat(self):
         if not self.log.toPlainText() and self.remember.isChecked():
             for e in self.session.state().get('turns',[]):
