@@ -171,7 +171,14 @@ def run(root,arm,n,tag):
     if arm=='C':import deepagents,langchain_openai
     data=dict(arm=arm,pos=n,id=task['task_id'],engine='app.Browser/ResearchPage',events=[],calls=[],observations=[],started=time.time())
     trace=Trace(dest,goal,data)
-    tools=Research(goal,data,trace.save,window)
+    provider = os.getenv('XY_BU_SEARCH', 'bing')
+    search_window = window
+    if provider != 'bing':
+        if arm != 'B' or os.getenv('XY_RESEARCH_MODE') != 'leads':
+            raise ValueError('alternate search requires B leads')
+        from web_provider import SearchWindow
+        search_window = SearchWindow(window, provider, data)
+    tools=Research(goal,data,trace.save,search_window)
     direct=arm=='B' and os.getenv('XY_RESEARCH_MODE') in ('direct','follow','numeric','early','leads')
     from requested_source import first_title,concise
     title_query=first_title(goal) if direct else None
