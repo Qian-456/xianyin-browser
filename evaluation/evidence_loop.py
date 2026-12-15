@@ -155,4 +155,6 @@ def research(tools,trace,first,root):
         result['answer']=''
     result['answer']=str(result.get('answer') if result.get('answer') is not None else '').strip()
     result['status']='partial' if result.get('missing') else 'candidate'
+    from quantity_checks import checked
+    result=checked(tools.goal,result,sources)
     return check_answer(result,tools)
