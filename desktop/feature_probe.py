@@ -3,15 +3,45 @@ import json
 import re
 import sys
 import time
-from .features import KEYS
+from .features import KEYS,READ_ONLY
 
-ROLES = {50000:'Button',50004:'Edit',50011:'MenuItem',50019:'TabItem',50024:'TreeItem'}
+ROLES = {50000:'Button',50003:'ComboBox',50031:'SplitButton',50004:'Edit',50011:'MenuItem',50019:'TabItem',50024:'TreeItem'}
 SKIP = {50008,50028,50029,50030,50036,50037}  # lists, grids, documents, title bars
 
 
 def canonical(name):
-    name = re.sub(r'\(&[a-z0-9]\)|&|\s+|…|\.\.\.','',name.split('\t')[0].casefold())
-    return KEYS.get(re.sub(r'[(（](?:ctrl|alt|shift|f\d).+?[)）]$','',name))
+    name = re.sub(r'[（(]&?[a-z0-9][)）]|&|\s+|…|\.\.\.', '',name.split('\t')[0].casefold())
+    name = re.sub(r'(?:ctrl|alt|shift)\+[a-z0-9+]+$','',name)
+    return KEYS.get(re.sub(r'[(（](?:(?:ctrl|alt|shift)\+[\w+\-]+|f\d{1,2})[)）]$','',name))
+
+
+def classify(kind,name,help_text='',identifier=''):
+    label = canonical(name)
+    if not label:
+        label = canonical(help_text)
+    if not label and not name:
+        token = re.sub(r'[_\-. ]','',identifier).casefold()
+        label = {'searchbox':'搜索框','searchedit':'搜索框','searchinput':'搜索框',
+                 'searchfield':'搜索框','searchbutton':'查找按钮','settingsbutton':'设置',
+                 'btnsettings':'设置','menubutton':'菜单','mainmenubutton':'菜单',
+                 'appmenubutton':'菜单','btnmenu':'菜单'}.get(token)
+    if kind in (50003,50004):
+        return label if label in ('搜索框','地址栏') else None
+    if label=='搜索框':
+        return '查找按钮'
+    if label not in (None,'功能','地址栏'):
+        return label
+
+
+def read_key(node,kind):
+    name = node.CurrentName or ''
+    key = classify(kind,name)
+    if key or kind not in (50000,50003,50004,50031):
+        return key
+    try:
+        return classify(kind,name,node.CurrentHelpText or '',node.CurrentAutomationId or '')
+    except Exception:
+        return None
 
 
 def inspect(h,pid,action,want):

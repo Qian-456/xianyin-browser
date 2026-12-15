@@ -34,3 +34,16 @@ class Discovery(unittest.TestCase):
             self.assertIsNone(worker.proc)
         finally:
             worker.close()
+
+    def test_semantics(self):
+        from desktop.feature_probe import classify
+        from desktop.features import parse
+        self.assertEqual(classify(50000,'Settings and more (Alt+F)'),'菜单')
+        self.assertEqual(classify(50000,'','菜单'),'菜单')
+        self.assertEqual(classify(50004,'','','search_box'),'搜索框')
+        self.assertEqual(classify(50000,'搜索'),'查找按钮')
+        self.assertEqual(classify(50004,'Address and search bar'),'地址栏')
+        self.assertIsNone(classify(50004,'设置'))
+        self.assertIsNone(classify(50000,'清除设置','','settingsButton'))
+        self.assertIsNone(parse('打开微信的关注'))
+        self.assertEqual(parse('找到微信的关注').feature,'关注')

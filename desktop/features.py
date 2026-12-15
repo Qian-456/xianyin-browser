@@ -19,8 +19,8 @@ ALIASES.update({'谷歌浏览器':'Chrome','googlechrome':'Chrome','microsoftedg
 LABELS = {
     '搜索框':('搜索','查找','搜索框','搜索栏','search','find','搜索内容'),
     '设置':('设置','选项','偏好设置','settings','preferences','options'),
-    '菜单':('菜单','主菜单','更多','更多选项','menu','main menu','more',
-             '自定义及控制googlechrome','设置及其他','settings and more','customize and control google chrome'),
+    '菜单':('菜单','主菜单','更多','更多选项','menu','main menu','more','更多功能','更多菜单','应用菜单','app menu','more options',
+             '自定义及控制googlechrome','自定义和控制googlechrome','自定义及控制chrome','自定义及控制谷歌浏览器','设置及其他','settings and more','customize and control google chrome'),
     '文件':('文件','file'),'开始':('开始','home'),'插入':('插入','insert'),
     '布局':('布局','页面布局','layout'),'格式':('格式','format'),
     '工具':('工具','tools'),'视图':('视图','查看','view'),
@@ -37,11 +37,34 @@ LABELS = {
     '表格':('表格','工作簿','电子表格','calc'),'演示':('演示','演示文稿','幻灯片','ppt','impress'),
     '文字':('文字','文档','文字文档','writer'),
 }
+# Extra discovery labels are lookup-only. They do not grant permission to invoke.
+READ_ONLY = {
+    '返回':('后退','返回','back','go back'),'前进':('前进','forward','go forward'),
+    '刷新':('刷新','重新加载','reload','refresh','reload this page','重新加载此页'),
+    '收藏此页':('收藏此页','添加书签','bookmark this tab','为此标签页添加书签'),
+    '侧边栏':('侧边栏','侧栏','side bar','sidebar','侧边栏菜单'),
+    '页面设置':('页面设置','page setup'),'打印预览':('打印预览','print preview'),
+    '全屏':('全屏','全屏显示','full screen','fullscreen'),
+    '放大':('放大','zoom in'),'缩小':('缩小','zoom out'),
+    '窗口':('窗口','window'),'关于':('关于','about'),'语言':('语言','language'),
+    '主题':('主题','theme'),'外观':('外观','appearance'),'反馈':('反馈','feedback'),
+    '查找按钮':('查找按钮','搜索按钮','search button','find button'),
+    '模板':('模板','templates'),'最近文件':('最近文件','recent files','最近打开','最近文档'),
+    '导航':('导航','navigation'),'大纲':('大纲','outline'),'附件':('附件','attachments'),
+    '工作台':('工作台','工作区','workspace'),'推荐':('推荐','recommendations'),
+    '发现':('发现','discover'),'关注':('关注','following'),'动态':('动态','动态消息'),
+    '视频':('视频','videos'),'直播':('直播','live'),'音乐':('音乐','music'),
+    '图片':('图片','images'),'文件管理':('文件管理','文件管理器','file manager'),
+    '通知':('通知','notifications'),'日历':('日历','calendar'),'阅读':('阅读','reading'),
+    '用户指南':('使用说明','使用指南','用户指南','user guide'),
+    '排序':('排序','sort'),'筛选':('筛选','filter'),'属性':('属性','properties'),
+}
+LABELS.update(READ_ONLY)
 WINDOWS = {'切换到':'切换','切回':'切换','切到':'切换','显示':'切换',
            '最小化':'最小化','最大化':'最大化','还原':'还原','恢复':'还原'}
-KEYS = {key.casefold():name for name,values in LABELS.items() for key in (name,*values)}
+KEYS = {''.join(key.split()).casefold():name for name,values in LABELS.items() for key in (name,*values)}
 KEYS.update({'功能':'功能','功能列表':'功能','有哪些功能':'功能','可用功能':'功能','入口':'功能',
-             '功能入口':'功能','搜索按钮':'搜索框','设置页':'设置','设置页面':'设置'})
+             '功能入口':'功能','设置页':'设置','设置页面':'设置'})
 
 
 @dataclass(frozen=True)
@@ -90,6 +113,8 @@ def parse(text,context=None):
         return None
     if op in ('找到','查找','定位','查看','列出'):
         return Request(app,'找到',feature)
+    if feature in READ_ONLY:
+        return None
     if app in ('WPS','LibreOffice') and feature in ('表格','演示','文字'):
         if app=='WPS' and feature=='文字':
             return None  # Existing Writer session owns this command.
