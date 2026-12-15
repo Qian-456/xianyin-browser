@@ -26,6 +26,22 @@ def main():
                   '<select aria-label="Color"><option>Red</option><option>Blue</option></select>'
                   '<a href="https://example.com/">Example</a>')
     wait(700)
+    # Use the real DOM and the Realtime event path, without a microphone or account.
+    q, voice = w.voice.q, w.voice.voice
+    old = voice.cloud
+    voice.cloud, q.active = q, True
+    with patch.object(q,'send') as send, patch('codex_advisor.advise',return_value={
+            'status':'advice','advice':'select the Color field','executed':False}) as advise:
+        q.handle_event(dict(type='response.done', response=dict(output=[dict(
+            type='function_call', call_id='synthetic-help', name='codex_advice',
+            arguments={'target':'Which controls are visible?'})])))
+        wait(500)
+        assert voice.dialog and not advise.called
+        voice.dialog.accept()
+        wait(500)
+        assert 'Color' in advise.call_args.args[1], advise.call_args
+        assert 'select the Color field' in str(send.call_args_list) and not q.pending
+    voice.cloud, q.active = old, False
     with patch('xy_session.emit') as output:
         terminal = Terminal(w)
         terminal.line.emit('["web","form","list"]')
