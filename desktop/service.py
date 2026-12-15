@@ -1,0 +1,218 @@
+"""Local Qt boundary. Only explicit desktop commands reach the worker."""
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import os
+import re
+from threading import Event
+import time
+
+from PySide6.QtCore import QObject, Signal, Slot, QStandardPaths, Qt
+from PySide6.QtGui import QPixmap
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QLabel
+from . import native
+from .engine import Action, MODES, Result, execute
+from .learning import SkillStore
+
+HELP = """桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
+「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
+「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
+
+
+def parse(text):
+    match = re.fullmatch(r'(?:(混合|纯视觉|视觉|学习)\s*)?(读取|替换第([1-9]\d{0,4})行为(.{1,300}))',text)
+    if not match:
+        return None
+    mode,_,index,value = match.groups()
+    return Action(MODES[mode or '混合'], int(index)-1 if index else None, value)
+
+
+def describe_file(path):
+    if path.suffix.lower()=='.mlt':
+        from .shotcut import inspect_timeline
+        return '\n'.join(f"{Path(s['source']).name}  {s['start_frame']}–{s['end_frame']} 帧（不含末帧）"
+                         for s in inspect_timeline(path)[:50])
+    if path.suffix.lower()=='.pptx':
+        from .slides import read_slides
+        return '\n'.join(f"第{i}页  {' / '.join(row)}" for i,row in enumerate(read_slides(path),1))
+    from .office import read_document
+    doc = read_document(path)
+    return '\n'.join([*doc.paragraphs,*(f"{k}  {row}" for k,rows in doc.sheets.items() for row in rows)])
+
+
+def edit_copy(path, old, new):
+    dst = path.with_name(path.stem+'-弦音-'+str(time.time_ns())+path.suffix)
+    if path.suffix.lower()=='.pptx':
+        from .slides import read_slides, replace_text
+        pages = [i for i,row in enumerate(read_slides(path)) if old in row]
+        if len(pages)!=1:
+            raise ValueError("ambiguous")
+        replace_text(path,dst,pages[0],old,new)
+    elif path.suffix.lower() in ('.ods','.odt'):
+        from .office import replace_once
+        replace_once(path,dst,old,new)
+    else:
+        raise ValueError("unsupported")
+    return dst
+
+
+class Service(QObject):
+    done = Signal(int, object)
+
+    def __init__(self, assistant):
+        super().__init__(assistant)
+        self.a = assistant
+        self.target = self.file = self.preview = self.last = None
+        self.targets = []
+        self.serial = 0
+        self.stop = Event()
+        self.busy = False
+        self.closed = False
+        self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix="desktop")
+        self.db = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))/'desktop_skills.sqlite'
+        self.done.connect(self.receive,Qt.QueuedConnection)
+
+    def say(self,text):
+        self.a.say(text,speak=False)
+
+    def cancel(self):
+        if self.busy and not self.stop.is_set():
+            self.stop.set()
+            if not self.closed:
+                self.say("正在停止。已发出的写入请在原窗口核对。")
+
+    def shutdown(self):
+        self.closed = True
+        self.cancel()
+        self.pool.shutdown(wait=True,cancel_futures=True)
+
+    def submit(self,work):
+        self.serial += 1
+        self.stop = Event()
+        self.busy = True
+        self.last = None
+        seq = self.serial
+        def job():
+            try:
+                output = work(self.stop.is_set) if not self.stop.is_set() else '已停止'
+            except Exception as e:
+                output = f'无法完成（{type(e).__name__}），请核对目标与格式。未自动重试。'
+            if not self.closed:
+                self.done.emit(seq,output)
+        self.pool.submit(job)
+
+    @Slot(int,object)
+    def receive(self,seq,output):
+        if self.closed or seq!=self.serial:
+            return
+        self.busy = False
+        if self.stop.is_set():
+            return
+        if isinstance(output,Result):
+            self.last = output
+            if output.status!='verified':
+                self.say(f'{output.status} · 未核实。请检查焦点、文档和行号，勿重复写入。')
+                return
+            route = ' · 已复用技能' if output.reused else ''
+            self.say(f'已核对 {output.channel} · {output.elapsed_ms:.0f} ms{route}\n'+
+                     '\n'.join(output.lines[:20])[:900])
+        elif isinstance(output,bytes):
+            pix = QPixmap()
+            pix.loadFromData(output)
+            self.preview = QLabel(self.a,Qt.Window)
+            self.preview.setWindowTitle("弦音 · 本地窗口快照")
+            self.preview.setPixmap(pix.scaled(900,600,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+            self.preview.show()
+        else:
+            self.say(str(output)[:1800] or '未发现可读内容。')
+
+    def confirm(self,prompt):
+        return QMessageBox.question(self.a,"弦音 · 本机操作",prompt,
+                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
+
+    def command(self,cmd,spoken=False):
+        if self.busy or self.a.v.voice.request or self.a.w.busy or self.a.manual.busy or self.a.player.active:
+            return self.say("正在操作桌面，可先打断。")
+        if cmd=='窗口' and not spoken:
+            self.targets = [native.Target.bind(h) for h in native.windows()
+                            if native.pid(h)!=os.getpid() and native.title(h)
+                            and not native.u.IsIconic(h) and native.cls(h) not in ('Progman','Shell_TrayWnd')][:40]
+            return self.say('输入「桌面 绑定 序号」\n'+'\n'.join(
+                f'{i}  {t.name[:64]}' for i,t in enumerate(self.targets,1)))
+        if re.fullmatch(r'绑定\s*[1-9]\d?',cmd) and not spoken:
+            n = int(cmd[2:])
+            if n<=len(self.targets) and self.targets[n-1].valid():
+                self.target = self.targets[n-1]
+                return self.say('已绑定 '+self.target.name)
+            return self.say('请重新执行「桌面 窗口」。')
+        if re.fullmatch(r'拼接 [1-9]\d?',cmd) and not spoken:
+            paths,_ = QFileDialog.getOpenFileNames(self.a,'按对话框返回顺序拼接同尺寸 25 fps 视频','','视频 (*.avi *.mp4 *.mov *.webm *.mkv)')
+            if not paths:
+                return
+            seconds = int(cmd[3:])
+            if not self.confirm('请确认次序，每段前 '+str(seconds)+' 秒。\n'+'\n'.join(Path(p).name for p in paths)):
+                return
+            def compose(cancelled):
+                from .shotcut import build_project
+                dst = Path(paths[0]).with_name('弦音-'+str(time.time_ns())+'.mlt')
+                if cancelled():
+                    return '已取消'
+                build_project(dst,[(p,0,seconds) for p in paths])
+                return '已生成 '+str(dst)+'\n'+describe_file(dst)
+            return self.submit(compose)
+        if cmd=='文件' and not spoken:
+            name,_ = QFileDialog.getOpenFileName(self.a,'选择本地文档或剪辑工程','','文档 (*.odt *.ods *.pptx *.mlt)')
+            if name:
+                self.file = Path(name)
+                self.submit(lambda _: describe_file(self.file))
+            return
+        if cmd.startswith('副本 ') and self.file and not spoken:
+            old,sep,new = cmd[3:].partition(' => ')
+            if sep and old and new and self.confirm(f'从 {self.file.name} 生成新副本？\n{old} → {new}'):
+                self.submit(lambda _: '已生成 '+str(edit_copy(self.file,old,new)))
+            return
+        if cmd in ('技能','清除技能') and not spoken:
+            if cmd=='清除技能' and not self.confirm('清除全部本机桌面技能？'):
+                return
+            def skills(_):
+                store = SkillStore(self.db)
+                try:
+                    if cmd=='技能':
+                        return store.markdown()
+                    store.clear()
+                    return '已清除桌面技能。'
+                finally:
+                    store.close()
+            return self.submit(skills)
+        t = self.target
+        action = parse(cmd)
+        if not (action or cmd in ('预览','控件')):
+            return self.say(HELP)
+        if not t or not t.valid():
+            return self.say('请先用「桌面 窗口」选择并绑定未最小化的窗口。')
+        if action and action.index is not None:
+            if not self.confirm(f'{t.name}\n第 {action.index+1} 行改为「{action.value}」？\n请确认是测试副本。视觉输入要求从首行完整可见，无折行或空行。'):
+                return self.say('已取消。')
+        if self.busy or self.target!=t or not t.valid():
+            return self.say('目标已变化，请重新选择。')
+        if action:
+            t.activate()
+        def run(cancelled):
+            if not t.valid() or cancelled():
+                return '窗口已变化。'
+            if cmd in ('预览','控件'):
+                if cmd=='预览':
+                    from .visual import capture
+                    data = capture(t.hwnd)
+                else:
+                    from .uia import inspect_window
+                    data = '\n'.join(f"{r['role']}  {r['name']}" for r in inspect_window(t.hwnd))
+                return data if t.valid() else '窗口已变化。'
+            time.sleep(.18)
+            store = SkillStore(self.db) if action.mode=='learning' else None
+            try:
+                return execute(t,action,cancelled,store,native.version(t.process))
+            finally:
+                if store:
+                    store.close()
+        self.submit(run)

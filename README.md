@@ -23,3 +23,7 @@ python -m venv .venv
 ## 回归检查
 
 运行 `python execution_test.py` 和 `python test_replanner.py`，后者使用本地测试页面和模拟规划结果。仓库不包含评测题库、用户配置、浏览历史和运行日志。评测脚本的通过率不能代表桌面语音端的成功率。
+
+## 本机桌面试验
+
+在助手中输入「桌面」。见 [操作说明](DESKTOP_GUIDE.md) 与 [首轮实测和限制](DESKTOP_RESULTS.md)。

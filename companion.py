@@ -104,6 +104,8 @@ class Assistant(QWidget):
     def __init__(self,w,side,tabs,outer,demo):
         super().__init__(side);self.w=w;self.v=v=w.voice;self.side=side;self.tabs=tabs;self.demo=demo
         self.s=QSettings('BrowserAssistantDemo','Companion' if not w.testing else 'CompanionTest')
+        from desktop.service import Service
+        self.desktop=Service(self)
         self.orb=Orb(w.centralWidget());w.centralWidget().installEventFilter(self)
         self.orb.clicked.connect(self.toggle);self.orb.raise_()
         side.setMinimumWidth(398)
@@ -165,7 +167,7 @@ class Assistant(QWidget):
         col.addStretch()
         self.log=QTextBrowser();self.log.setOpenLinks(False);self.stack.addWidget(self.log)
         row=QHBoxLayout();box.addLayout(row)
-        for t in ['读取本页','网页操作','生成报告']:
+        for t in ['读取本页','网页操作','生成报告','桌面']:
             btn(row,t,lambda t=t:self.run(t),'chip')
         self.filebtn=btn(box,'打开最近下载目录',self.folder,'chip');self.filebtn.hide()
         self.composer=QFrame();self.composer.setObjectName('composer');box.addWidget(self.composer)
@@ -238,6 +240,7 @@ class Assistant(QWidget):
         else:self.status.setToolTip('')
         if live and self.tts and self.tts.state()==QTextToSpeech.Speaking:self.tts.stop()
     def interrupt(self,remote=False):
+        self.desktop.cancel()
         if self.w.replan.plan:self.w.replan.cancel()
         if self.tts:self.tts.stop()
         self.player.stop()
@@ -281,6 +284,14 @@ class Assistant(QWidget):
                 if text.strip(' 。！!') in ('继续','我已处理','复查','验证完成'):self.w.replan.resume()
                 elif text.strip(' 。！!') in ('取消','停止','取消任务'):self.w.replan.cancel()
                 return
+        if role=='user':
+            cmd=text.strip(' 。！!')
+            if self.desktop.busy and cmd in ('停止','取消','打断','暂停','取消任务','接管'):
+                self.desktop.cancel()
+                return
+            if cmd.startswith('桌面') and not self.w.replan.held:
+                self.desktop.command(cmd[2:].strip(), spoken=True)
+                return
         self.note(role,text)
         if role=='user' and (self.manual.mode() or text.strip(' 。') in ('开启方向控制','关闭方向控制')):
             if text.strip(' ,，。！!、.') in ('停','停下','暂停','停一下','停止','别说了','打断','停止2048','暂停2048'):
@@ -319,6 +330,10 @@ class Assistant(QWidget):
             if cmd.startswith('打开链接') or not cmd.startswith(('打开','访问','搜索','用 Chrome','用 Edge','新建标签页','新标签页','关闭标签页')):
                 rp.display(rp.held);return self.say('当前页面受限，请先在原页面处理，或明确打开其他网页。',speak=False)
         if rp.plan or self.nav_pending:rp.cancel()
+        if t=='桌面' or t.startswith('桌面 '):
+            if self.v.voice.request or self.w.busy or self.manual.busy or self.player.active:
+                return self.say('请先停止当前操作。',speak=False)
+            return self.desktop.command(t[2:].strip())
         manual=self.manual.handle(t,'text')
         if manual:
             if self.tts:self.tts.stop()
