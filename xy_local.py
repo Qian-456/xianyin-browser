@@ -55,9 +55,6 @@ def document(key, src, dst, args):
 def execute(key, options):
     args = dict(options)
     leaf = key.split('.')[-1]
-    if key == 'assistant.codex.ask':
-        from codex_advisor import advise
-        return advise(**args)
     if key.startswith('assistant.calc.'):
         from local_calc import calculate
         return calculate({'date':'日期','interval':'间隔','compare':'比价'}[leaf]+' '+args['text'])

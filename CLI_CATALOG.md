@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。106 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 106 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。105 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
@@ -162,8 +162,6 @@ assistant
     add, show                      W  记住或查看本地记录
   session
     resume, clear                  W  恢复上下文、清除近期对话
-  codex
-    ask                            C  单次请求外部 Codex 建议，消耗账户额度
   calc
     compare, date, interval        W  本地比价、日期和间隔计算
 ```
@@ -179,9 +177,3 @@ assistant
 3. 按“发现 → 绑定对象 → 执行 → 回读 → 语音反馈”验收。打断后先确认已有副作用，禁止把请求已发出播报为任务完成。真实通话与脚本结果分开记录。web research query 复用普通网页搜索，不启动独立规划实验。
 
 回归入口为 `python -B -m unittest test_xy` 和 `python -B check_xy_web.py`。后者使用离屏合成页面及模拟用户确认。
-
-## Codex 顾问
-
-[实现](codex_advisor.py) 使用独立安装的 Codex CLI（开发机 0.177.3），不会安装或分发 Codex。命令 assistant codex ask 必填 --text（最多 1200 字），可选 --controls（最多 1600 字）。使用临时目录与只读沙箱，禁用 shell、应用、插件和联网搜索。只传入给定的文字，不发送截图或历史记录。不要传入隐私或凭据。该功能依据提供的上下文回答，不能自行查看桌面或搜索教程。
-
-返回 advice 且 executed=false 只代表有建议。缺 CLI 时 blocked，空白或超长内容 invalid_arguments，超时或无回包 error。独立调用不读取 Qt 状态。语音路径由 [Realtime](qwen_live.py) 发起，[Voice](voice.py) 收集当前网页控件，确认后后台运行，35 秒超时，过期不回放。普通网页路径仍可独立使用。

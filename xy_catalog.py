@@ -135,16 +135,12 @@ group('assistant.voice','通话',[('interrupt','打断当前操作',''),('end-ca
 for k,v in [('task','任务'), ('memory','记忆')]:
     group('assistant.'+k,v,[('add','添加'+v,'text'),('show','查看'+v,'')])
 group('assistant.session','近期对话',[('resume','继续之前的任务',''),('clear','清除近期对话','')])
-group('assistant.codex','Codex 按需辅助',[
-    ('ask','向已登录的 Codex 发送问题与可选控件摘要，会使用账户额度','text controls?',
-     'advice 仅为建议，不执行操作。使用 codex login status 核对登录')
-],local=True,dep='Codex CLI')
 group('assistant.calc','本地计算',[
     ('compare','比价，例如 甲=29+3;乙=26+5','text'), ('date','日期，例如 2027-01-01 +7','text'),
     ('interval','间隔，例如 2027-01-01 2027-01-08','text')
 ],local=True,check='返回计算结果')
 
-HINTS = dict(controls='手动提供的非敏感控件摘要，最多 1600 字',root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
+HINTS = dict(root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
              slide='页码，从 1 起',style_from='参考标题页码，从 1 起',row='行号，从 1 起',
              table='表序号，从 1 起',index='序号，从 1 起',line='行号，从 1 起',
              values='JSON 字符串数组，每列一个值',files='JSON 相对路径数组',
@@ -173,10 +169,6 @@ def describe(path, active, group=False, brief=False):
     status = 'ready'
     if spec.mode == 'session' and not active:
         status = 'session_required'
-    elif spec.dependency == 'Codex CLI':
-        from codex_advisor import executable
-        if not executable():
-            status = 'missing_dependency'
     elif spec.dependency == 'pptx' and not find_spec('pptx'):
         status = 'missing_dependency'
     elif spec.dependency == 'LibreOffice' and not (

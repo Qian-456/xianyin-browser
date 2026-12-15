@@ -143,8 +143,6 @@ class Voice(QObject):
             return self.deliver(cid,calculate(t))
         if self.request or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy'))
         self.begin(cid)
-        if name=='codex_advice':
-            return self.ask_codex(cid,t)
         def finish(status):self.complete(cid,status)
         def recover(status):
             if self.request!=cid:return
@@ -212,50 +210,7 @@ class Voice(QObject):
             result=sources.blocked_result(self.w.web,result['reason']) or result
         if self.cloud is not None:self.cloud.answer(cid,result)
         else:self.send(dict(id=cid,result=result))
-    def ask_codex(self,cid,question):
-        import navigation
-        if not question.strip() or self.cloud is None:
-            return self.reply('invalid_arguments')
-        self.advisor_view=self.w.web
-        self.advisor_url=self.w.web.url().toString()
-        def show(controls):
-            if self.request!=cid or not self.advisor_current():return
-            controls=controls[:1600]
-            def start():
-                from threading import Event,Thread
-                from concurrent.futures import Future
-                from codex_advisor import advise
-                if self.request!=cid or not self.advisor_current():return
-                cancel=self.advisor_cancel=Event()
-                result=self.advisor_result=Future()
-                self.limit=time.monotonic()+38
-                self.info.setText('Codex 正在分析下一步 · 可打断')
-                def work():
-                    try:result.set_result(advise(question,controls,cancel))
-                    except Exception:result.set_result(dict(status='error',reason='codex_unavailable'))
-                Thread(target=work,daemon=True).start()
-            self.confirm('将以下内容发给 Codex？建议会返回千问，消耗 Codex 额度。',
-                         question+'\n\n'+controls,'仅发送这一次',start)
-        navigation.inspect(self.w,show)
-
-    def advisor_current(self):
-        return (self.gen==self.w.gen and self.w.web is self.advisor_view
-                and self.w.web.url().toString()==self.advisor_url and self.cloud is not None
-                and self.cloud.pending==self.request and not self.w.replan.held)
-
     def review(self):
-        if getattr(self,'advisor_view',None) is not None:
-            if time.monotonic()>self.limit or not self.advisor_current():
-                return self.reply('expired')
-            future=getattr(self,'advisor_result',None)
-            if future and future.done():
-                cid=self.request
-                result=future.result()
-                self.clear()
-                self.info.setText('Codex 建议已返回，执行前需核对页面' if result.get('status')=='advice'
-                                  else 'Codex 暂不可用，继续使用本地工具')
-                self.deliver(cid,result)
-            return
         if time.monotonic()>self.limit:return self.reply('expired')
         if self.loading:return
         if self.gen!=self.w.gen:return self.reply('expired')
@@ -284,8 +239,6 @@ class Voice(QObject):
 
 
     def clear(self):
-        if getattr(self,'advisor_cancel',None):self.advisor_cancel.set()
-        self.advisor_cancel=self.advisor_result=self.advisor_view=self.advisor_url=None
         self.route=None
         self.loading=False;self.body=None;self.timer.stop();self.request=None
         if self.dialog:

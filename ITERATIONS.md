@@ -451,3 +451,8 @@ Realtime 会话就绪后中位 0.639 秒，视觉 3200、静音 70 Token，另�
 本轮入口为 desktop.cmd → app.py → Calls → Live / Voice，独立命令为 xy assistant codex ask。新增可选工具 codex_advice，每次语音输入最多请求一次，控件摘要经用户确认后由 Codex 只读分析。建议回到原 Realtime 通话，语音工具原有确认与受阻检查保留。用户可打断。未接入自动点击、截图或联网教程搜索，未改变独立评测模型。复杂度判断依赖 Realtime，尚未验证触发准确率。
 
 本机 Codex CLI 0.177.3 已用 ChatGPT 登录。合成问题真实调用多次在 35 秒超时，独立 CLI 诊断出现 request_timeout，站点连接也超时，未验证在线回复或扣费。test_xy 10 项、test_codex_advisor 6 项、test_voice_sources、execution_test、check_xy_web 通过。合成 Qt 页使用真实控件摘要与模拟 Codex 响应，离屏 GPU 警告未影响检查。未做真实麦克风端到端测试。
+
+## 2026-12-16 · 撤回语音内的 Codex 顾问
+撤回 7c2aab9 引入的二次转发、命令和依赖。保留原生 Realtime 与网页工具逐步交互，外部调用方可直接使用原有 xy。验收为目录恢复 105 个叶子、顾问入口不可用、原有工具与网页回归通过。
+
+目录及语音工具检查通过，test_xy 10 项、test_voice_sources、execution_test、check_xy_web 均通过。Qt 离屏 GPU 警告未影响测试。除迭代记录外，暂存内容与接入前的 18c9273 一致。未调用在线模型或测试麦克风。
