@@ -1,13 +1,17 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
-from evidence_loop import research,STEP,actions,normalize
+from evidence_loop import research,STEP,actions,normalize,requirements
 from evidence_loop import setup, ready, record, excerpts, repeated
 from compact_loop import page_key,query_key
 
 
 class EvidenceTest(unittest.TestCase):
     def test_compatibility(self):
+        self.assertEqual(actions(dict(read=9),False),[dict(kind='read',value=9)])
+        self.assertEqual(actions(dict(read=9,search='other'),False),[])
+        self.assertEqual(actions(dict(submit=7),False),[])
+        self.assertEqual(requirements(dict(plan=[dict(name='target')])),[dict(name='target')])
         nested=dict(needs=[dict(kind='read',value=7)])
         for packet in (nested,dict(operation='read',value=7),dict(operation=dict(kind='read',value=7))):
             self.assertEqual(normalize(actions(packet,True)[0],''),('read','7'))

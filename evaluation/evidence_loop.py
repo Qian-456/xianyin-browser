@@ -34,17 +34,26 @@ def setup(items):
         nodes[len(nodes)+1]=dict(name=name,after=deps)
     return nodes
 
+def requirements(delta):
+    for key in ('needs','plan','tasks'):
+        value=delta.get(key)
+        if isinstance(value,list) and value:return value
+    return []
+
 def actions(delta,initial):
     """Extract only candidates. normalize() and the research allowlist still apply."""
     choices=[delta]
     if isinstance(delta.get('ops'),list):choices.extend(delta['ops'])
-    if initial and isinstance(delta.get('needs'),list):choices.extend(delta['needs'][:1])
+    if initial:choices.extend(requirements(delta)[:1])
     for obj in choices:
         if not isinstance(obj,dict):continue
         op=obj.get('operation')
         if isinstance(op,dict):obj=op
         if isinstance(op,str) and not obj.get('kind'):obj=dict(obj,kind=op)
         if any(obj.get(k) for k in ('kind','tool','action')):return [obj]
+        keys=[k for k in ('read','search','find','links') if k in obj]
+        if len(keys)==1 and isinstance(obj[keys[0]],(str,int)):
+            return [dict(kind=keys[0],value=obj[keys[0]])]
     return []
 
 def ready(nodes,skip):
@@ -104,7 +113,7 @@ def research(tools,trace,first,root):
             state['memory']=excerpts(tools.pages,nodes[current]['name'],480)
         delta=trace.ask((STEP if nodes else PLAN)+' '+HELP+' '+LOOKUP,state)
         if not nodes:
-            nodes=setup(delta.get('needs')) or {1:dict(name=tools.goal[:140],after=[])}
+            nodes=setup(requirements(delta)) or {1:dict(name=tools.goal[:140],after=[])}
             trace.data['tree']=nodes
         record(nodes,delta.get('quotes'),tools.pages)
         if delta.get('finish'):break
@@ -116,12 +125,14 @@ def research(tools,trace,first,root):
         if current and delta.get('defer'):continue
         ops=actions(delta,current is None)
         if not isinstance(ops,list) or not ops or not isinstance(ops[0],dict):
+            trace.data.setdefault('parse_errors',[]).append(dict(keys=list(delta),active=current))
             if current==active:skip.add(active)
             continue
         try:
             kind,value=normalize(ops[0],tools.goal)
             if kind not in ('read','search','find','links'):raise ValueError()
-        except ValueError:
+        except ValueError as error:
+            trace.data.setdefault('parse_errors',[]).append(dict(keys=list(delta),active=current,reason=str(error)))
             skip.add(active);continue
         if repeated(tools,kind,value):
             choices=tools.menu(tools.links,nodes[active]['name'])
