@@ -2,6 +2,8 @@
 
 ## 小样本证据实验
 
+`leads` 在 early 的基础上允许相关原文引导下一个子任务。leads 只存未核验线索，attempts 记录共享尝试次数。后续步骤与尚未核实的前置步骤共用尝试次数，不把关键词重合当作评分依据。
+
 在 direct 上逐项增加的模式有 `follow`（搜索结束时检查相关未读候选）、`numeric`（保留相关单位片段）和 `early`（单一图表时长核算）。回放的 final_read 记录补读，early_finish 记录是否提前完成。
 
 `XY_RESEARCH_MODE` 还支持 `ranked`（历史候选排序）、`source`（指定来源与原文核验）、`direct`（在 source 上优先检索明确命名的页面）。这些模式相互独立，核验失败的草稿不计入通过数。

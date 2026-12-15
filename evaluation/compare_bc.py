@@ -82,12 +82,13 @@ class Tree:
 def lightweight(tools,trace,first,root):
     from focus import focus
     mode=os.getenv('XY_RESEARCH_MODE')
-    if mode in ('evidence','ranked','source','direct','follow','numeric','early'):
+    if mode in ('evidence','ranked','source','direct','follow','numeric','early','leads'):
         from evidence_loop import research
         trace.data['mode']=mode
         return research(tools,trace,first,root,ranked=mode=='ranked',
-                        directed=mode in ('source','direct','follow','numeric','early'),
-                        follow=mode in ('follow','numeric','early'),numeric=mode in ('numeric','early'),early=mode=='early')
+                        directed=mode in ('source','direct','follow','numeric','early','leads'),
+                        follow=mode in ('follow','numeric','early','leads'),numeric=mode in ('numeric','early','leads'),
+                        early=mode in ('early','leads'),explore=mode=='leads')
     return focus(tools,trace,Tree(),root,PLAN.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
 
 def batch_baseline(tools,trace,first):
@@ -171,7 +172,7 @@ def run(root,arm,n,tag):
     data=dict(arm=arm,pos=n,id=task['task_id'],engine='app.Browser/ResearchPage',events=[],calls=[],observations=[],started=time.time())
     trace=Trace(dest,goal,data)
     tools=Research(goal,data,trace.save,window)
-    direct=arm=='B' and os.getenv('XY_RESEARCH_MODE') in ('direct','follow','numeric','early')
+    direct=arm=='B' and os.getenv('XY_RESEARCH_MODE') in ('direct','follow','numeric','early','leads')
     from requested_source import first_title,concise
     title_query=first_title(goal) if direct else None
     def work():

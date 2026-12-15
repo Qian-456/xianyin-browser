@@ -147,7 +147,9 @@ def final_read(tools,spec):
         options.append((len(anchor),len(shared),-i))
     if options:return -max(options)[-1]
 
-def research(tools,trace,first,root,ranked=False,directed=False,follow=False,numeric=False,early=False):
+def research(tools,trace,first,root,ranked=False,directed=False,follow=False,numeric=False,early=False,explore=False):
+    import lead_schedule as schedule
+    leads={}
     from requested_source import requested,choose,evidence,verify
     from source_choices import pool
     from focus import CATALOG, MAP, focus
@@ -175,7 +177,7 @@ def research(tools,trace,first,root,ranked=False,directed=False,follow=False,num
                 trace.data['matched_sources']=answer['support']
                 trace.data['early_finish']=answer['method']
                 return check_answer(verify(answer,answer['support'],tools.pages),tools)
-        available=ready(nodes,skip)
+        available=schedule.queue(nodes,skip,leads,tries) if explore else ready(nodes,skip)
         if nodes and not available:break
         current=available[0] if available else None
         state=dict(task=tools.goal,needs=nodes,active=current,last=last,history=tools.recent[-4:])
@@ -193,6 +195,11 @@ def research(tools,trace,first,root,ranked=False,directed=False,follow=False,num
             state['last']={k:v for k,v in last.items() if k not in ('links','alternatives')}
         if current and tools.pages:
             state['memory']=excerpts(tools.pages,nodes[current]['name'],480)
+        if explore and current:
+            state['active_gap']=nodes[current]['name'].replace('_',' ')
+            context={k:leads[k] for k in nodes[current]['after'] if k in leads and not nodes[k].get('quote')}
+            if context:state['memory']={'unverified_leads':dict(list(context.items())[:2])}
+            state['instruction']='Target active_gap. Use tentative leads to investigate the next relation, not as proof. Start a new targeted query if choices are unrelated.'
         delta=trace.ask((STEP if nodes else PLAN)+' '+HELP+' '+LOOKUP,state)
         if not nodes:
             nodes=setup(requirements(delta)) or {1:dict(name=tools.goal[:140],after=[])}
@@ -200,7 +207,7 @@ def research(tools,trace,first,root,ranked=False,directed=False,follow=False,num
         record(nodes,delta.get('quotes'),tools.pages)
         if delta.get('finish'):break
         if current and delta.get('defer'):skip.add(current)
-        queue=ready(nodes,skip)
+        queue=schedule.queue(nodes,skip,leads,tries) if explore else ready(nodes,skip)
         if not queue:break
         active=queue[0]
         trace.data.setdefault('focus',[]).append(active)
@@ -233,8 +240,13 @@ def research(tools,trace,first,root,ranked=False,directed=False,follow=False,num
             s=result['id']
             last['excerpt']=excerpts({s:tools.pages[s]},nodes[active]['name']+' '+tools.goal,940)[s][1]
             last['links']=last.get('links',[])[:3]
-        tries[active]=tries.get(active,0)+1
-        if tries[active]>=5:skip.add(active)
+        if explore:
+            schedule.charge(nodes,tries,active)
+            if kind=='read':schedule.update(leads,nodes,active,result.get('id'),tools.pages,tools.goal)
+            trace.data.update(leads=leads,attempts=tries)
+        else:
+            tries[active]=tries.get(active,0)+1
+            if tries[active]>=5:skip.add(active)
     trace.data['deferred']=sorted(skip)
     if follow:
         link=final_read(tools,spec)
