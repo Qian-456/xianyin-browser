@@ -121,3 +121,11 @@ class Discovery(unittest.TestCase):
         self.assertEqual(classify(50000,'','','SearchBtn'),'查找按钮')
         self.assertIsNone(classify(50000,'','','resetSettingsButton'))
         self.assertIsNone(classify(50000,'','','deleteMenuButton'))
+
+    def test_raw_fallback_is_bounded(self):
+        from desktop.feature_probe import raw_fallback
+        self.assertTrue(raw_fallback(False,'列出',set(),False,0))
+        self.assertFalse(raw_fallback(True,'列出',set(),False,0))
+        self.assertFalse(raw_fallback(False,'打开',set(),False,0))
+        self.assertFalse(raw_fallback(False,'找到',{'菜单'},False,0))
+        self.assertFalse(raw_fallback(False,'列出',set(),True,0))

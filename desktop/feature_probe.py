@@ -146,7 +146,11 @@ def caption(node,control):
     return None
 
 
-def inspect(h,pid,action,want):
+def raw_fallback(raw,action,labels,limit,eligible):
+    return not raw and not labels and not limit and action in ('找到','列出') and eligible<5
+
+
+def inspect(h,pid,action,want,raw=False):
     from . import native
     from pywinauto.uia_defines import IUIA
     from pywinauto.uia_element_info import UIAElementInfo
@@ -157,7 +161,7 @@ def inspect(h,pid,action,want):
     # One provider round trip per sibling group. Never request values or text patterns.
     for prop in (30003,30010,30019,30022,30005,30011,30013):
         cache.AddProperty(prop)
-    control = api.iuia.ControlViewCondition
+    control = api.iuia.RawViewCondition if raw else api.iuia.ControlViewCondition
     def valid():
         return native.pid(h)==pid and exposed(h)
     if not valid():
@@ -225,6 +229,10 @@ def inspect(h,pid,action,want):
                 labels.add(key)
                 if key==want:
                     found.append((50000,node))
+    if raw_fallback(raw,action,labels,limit,eligible):
+        # Providers can mark toolbar wrappers as layout-only. A bounded second
+        # read may expose their children. Do not merge different snapshots.
+        return inspect(h,pid,action,want,True)
     if action=='列出':
         return ['listed',*sorted(labels)] if labels else ['missing']
     if limit:
