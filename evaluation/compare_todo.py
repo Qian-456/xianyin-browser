@@ -4,6 +4,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from replay_plan import solve_new,instruction,CheckedReplay,sync_playwright,order,now,guard
 from todo_lane import TodoLane,Ticket
+from channel import service_blocked, ProviderError
 
 LABELS={'search','verify_source','check_date','check_units','multi_source','extract','count','sort','filter','calculate','compare','cite','exact_answer','required_fields','validate','confirm_success','check_scope','read_detail','check_all'}
 PLAN='Select an ordered verification checklist for this browser task. JSON {"todo":["..."]} only. Use only these labels, no new ones: '+', '.join(sorted(LABELS))+'. Choose only relevant items. Do not answer the task.'
@@ -56,6 +57,7 @@ def single(b,idx,mode):
         solve_new(task,c,page,r)
     except Exception as e:
         r['error']=type(e).__name__;r['stop']='exception'
+        if isinstance(e,ProviderError):r['provider_code']=str(e)
     finally:
         r['seconds']=round(time.monotonic()-start,3);r['ended']=now()
         if c:c.close()
@@ -70,7 +72,9 @@ def worker(jobs):
     with sync_playwright() as pw:
         b=pw.chromium.launch(channel='msedge',headless=True)
         try:
-            for idx,mode in jobs:single(b,idx,mode)
+            for idx,mode in jobs:
+                if service_blocked.is_set():break
+                single(b,idx,mode)
         finally:b.close()
 
 if __name__=='__main__':

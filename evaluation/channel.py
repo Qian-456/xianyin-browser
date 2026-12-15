@@ -1,9 +1,24 @@
 import json,os
 from pathlib import Path
 from websockets.sync.client import connect
+from threading import Event
+import re
+service_blocked=Event()
+class ProviderError(RuntimeError):
+    pass
+
+def checked_event(e):
+    if e.get('type')!='error' and e.get('type'):return e
+    err=e.get('error') or e
+    code=err.get('code') if isinstance(err,dict) else None
+    code=code if isinstance(code,str) and re.fullmatch(r'[a-zA-Z0-9_.-]{1,64}',code) else 'UnexpectedEvent'
+    if code in ('Arrearage','InvalidApiKey','AccessDenied','InsufficientBalance'):
+        service_blocked.set()
+    raise ProviderError(code)
 BASE=Path(__file__).resolve().parent
 class Channel:
     def __init__(self,provider):
+        if service_blocked.is_set():raise ProviderError('ServiceStopped')
         self.q=provider=='qwen'
         if not self.q:raise ValueError("Qwen only")
         key=os.environ['DASHSCOPE_API_KEY']
@@ -14,9 +29,7 @@ class Channel:
         self.ws.send(json.dumps(data))
     def recv(self):
         e=json.loads(self.ws.recv(timeout=22))
-        if e.get('type')=='error':
-            err=e['error'];raise RuntimeError(str(err.get('code'))+' '+str(err.get('param')))
-        return e
+        return checked_event(e)
     def until(self,t):
         for _ in range(1200):
             e=self.recv()

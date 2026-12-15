@@ -4,5 +4,6 @@
 *.html
 *.download
 *.enc
+*.failed
 split_v1.py
 deps/

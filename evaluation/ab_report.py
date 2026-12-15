@@ -34,7 +34,11 @@ def build():
     <style>body{font:16px/1.6 system-ui;margin:4% auto;padding:0 4%;max-width:1260px;background:#f4f7fb;color:#173049}section{overflow:auto;border-radius:12px;background:white;margin:14px 0}table{border-collapse:collapse;white-space:nowrap;width:100%}td{padding:10px;border-bottom:1px solid #e5ebf0}tr:first-child{background:#173049;color:white;position:sticky;top:0}tr:hover:not(:first-child){background:#e5f5f1}b{color:#08735f}small{color:#597185}</style>"""
     if n<150:page+='<meta http-equiv=refresh content=45>'
     page+=f'<small>BU V1　·　固定训练集　·　隔离 Edge　·　{datetime.now():%Y-%m-%d %H:%M:%S}</small><h1>千问 Realtime 与并行 Plus</h1><b>已记录 {n}/150 次　同题配对 {len(a.keys()&b.keys())}/75</b><p>首批每类一题。自动判定覆盖事实题、检索题与模拟表单。开放题有实质答复时待核，未核实不计入已通过。异常与未跑单列。旧版数据仅作背景参考。</p>'
-    for label,keys in [('首批 5 题',pilot),('全部 75 题',index)]:
+    paired=[k for k in index if k in a and k in b and not a[k].get('error') and not b[k].get('error')]
+    errors=sum(bool(x.get('error')) for x in [*a.values(),*b.values()])
+    page+=f'<p><b>去除运行异常后，同题可比 {len(paired)} / 75。异常记录 {errors} 次。</b> 下表只在两侧都正常结束的题目上比较，正常结束包括达到时间预算、页面拒绝和等待人工处理。</p>'
+    for label,keys in [('同题可比样本',paired),('首批 5 题',pilot),('全部 75 题',index)]:
+        if not keys:continue
         rows=[['方案','记录','通过','未过','待核','异常','中位秒','实时输入','实时输出','规划输入','规划输出','清单采用']]
         for name,data in [('原千问',None),('上次复测',prev),('本轮单模型',a),('本轮并行 Plus',b)]:
             if data is None:
