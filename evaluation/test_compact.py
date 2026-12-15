@@ -1,7 +1,7 @@
 """Offline deterministic lifecycle and trace shape tests. No billable requests."""
 import sys,json,re
 from pathlib import Path
-from compact_loop import Compact,FINAL
+from compact_loop import Compact,FINAL,page_key
 u='https://fixture.example.org/facts'
 def checks():
     from channel import checked_event,service_blocked,ProviderError
@@ -9,6 +9,21 @@ def checks():
     except ProviderError as exc:assert str(exc)=='Arrearage' and service_blocked.is_set()
     else:raise AssertionError('billing rejection not caught')
     service_blocked.clear()
+    c=Compact('price')
+    todo=['task '+str(i) for i in range(12)]
+    for i in range(10):
+        c.note('read',u+str(i),'loaded','',[])
+    assert len(c.actions)==10 and len(c.snapshot()['recent'])==8
+    c=Compact('price')
+    c.remember_query('Price   TODAY')
+    c.note('search',u,'loaded','',[(u+'?utm_source=test','price'),(u,'price'),(u+'?page=2','other')])
+    state=c.snapshot()
+    assert len(state['candidates'])==2
+    assert c.choose({'todo':todo,'action':'search','query':'price today'})[0]=='read'
+    assert c.snapshot()['remaining']==todo
+    c.note('read',u,'loaded','',[])
+    assert len(c.snapshot()['candidates'])==1
+    assert page_key(u+'#a')!=page_key(u+'#b')
     clock=[0]
     c=Compact('Compare public prices',lambda:clock[0],seconds=110)
     seen=[]

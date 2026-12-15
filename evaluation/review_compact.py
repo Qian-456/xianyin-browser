@@ -9,15 +9,15 @@ from split_v1 import subset
 tasks=subset()
 
 def records(t):
-    for name in ('private-unlimited','private-unlimited-resume','private-unlimited-recover'):
+    for name in ('private-unlimited','private-unlimited-resume','private-unlimited-recover','private-filtered','private-filtered-resume','private-filtered-recover'):
         for suffix in ('.failed','.json','.partial'):
             p=root/name/(t['task_id']+suffix)
-            if p.exists():yield json.loads(p.read_text(encoding='utf8'))
+            if p.exists():yield dict(json.loads(p.read_text(encoding='utf8')),folder=name)
 
 def format_row(t):
     rows=[t['confirmed_task']]
     for r in records(t):
-        rows.append('续跑' if r.get('resumed') else '首次运行')
+        rows.append(r['folder']+(' 续跑' if r.get('resumed') else ' 首次运行'))
         rows.append(f"{r['seconds']} s   {r.get('error') or r.get('stop')}")
         rows.append('最终结果与来源\n'+json.dumps(r.get('result',{}),ensure_ascii=False,indent=2))
         if r.get('first_action'):rows.append('Realtime 首步\n'+json.dumps([r['first_action'],r['calls']],ensure_ascii=False,indent=2))

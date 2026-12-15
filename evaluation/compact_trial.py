@@ -2,7 +2,7 @@
 import json,sys,re,time
 from checked_turn import CheckedReplay
 from pathlib import Path
-from compact_loop import Compact,ServiceError,overlaps
+from compact_loop import Compact,page_key,overlaps
 from replay_plan import search_result, observe, go, guard, possible_query,public,sync_playwright,norm
 def solve(browser,t,r,prior=None,checkpoint=None):
     if t['category']=='InteractionTests':raise ValueError('read-only only')
@@ -33,7 +33,7 @@ def solve(browser,t,r,prior=None,checkpoint=None):
         url,state,text,items=result
         r.setdefault('observations',[]).append(dict(action=kind,value=value,url=url,status=state,
             text=text if state=='loaded' else '',links=items if state=='loaded' else [],seconds=round(time.monotonic()-start,3)))
-        if kind=='read':loop.visited.add(value)
+        if kind=='read':loop.visited.add(page_key(value))
         if checkpoint:
             checkpoint(dict(r,events=loop.events,stop='in_progress'))
         print(r['pos'],kind,state,len(items),flush=True)
@@ -43,12 +43,12 @@ def solve(browser,t,r,prior=None,checkpoint=None):
             assert prior['id']==t['task_id'] and not first
             r['resumed']=True
             for obs in prior['observations']:
-                if obs['action']=='search':loop.queries.add(obs['value'].strip().casefold())
+                if obs['action']=='search':loop.remember_query(obs['value'])
                 loop.note(obs['action'],obs['url'],obs['status'],obs['text'],obs['links'])
-                if obs['action']=='read':loop.visited.add(obs['value'])
+                if obs['action']=='read':loop.visited.add(page_key(obs['value']))
             for event in reversed(prior.get('events',[])):
                 if event['stage']=='plan' and isinstance(event.get('output'),dict):
-                    loop.todo=event['output'].get('todo',[])[:5]
+                    loop.todo=event['output'].get('todo',[])
                     break
         elif not first:
             rt=CheckedReplay('qwen')
@@ -59,7 +59,7 @@ def solve(browser,t,r,prior=None,checkpoint=None):
                 r['first_action']=pick
             finally:rt.close()
             if pick.get('search') and possible_query(pick['search']):
-                loop.queries.add(pick['search'].strip().casefold())
+                loop.remember_query(pick['search'])
                 loop.note('search',*recorded('search',pick['search']))
         r['result']=loop.run(recorded,first=first)
         if 'answer' in t:
@@ -74,7 +74,7 @@ if __name__=='__main__':
     sys.path.append(str(root))
     from split_v1 import subset
     tasks=subset()
-    names=['private-unlimited','private-unlimited-resume','private-unlimited-recover']
+    names=['private-filtered','private-filtered-resume','private-filtered-recover']
     level=2 if '--recover' in sys.argv else int('--resume' in sys.argv)
     folder=root/names[level];folder.mkdir(exist_ok=True)
     with sync_playwright() as pw:
