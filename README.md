@@ -92,4 +92,4 @@ $demo = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ([guid]::NewGuid
 
 允许 mkdir、copy、move、write_text、zip 和 csv_report。只接受相对路径，遇错停止，已成功的操作保留。输出含已执行数量、首个错误和目录快照。禁止传入个人目录、并发写入目录或不可信归档。路径检查不能替代操作系统隔离。
 
-实验接口 `evaluation.file_planner.solve(root, task, cwd, arm)` 使用合成目录和逻辑工作路径，arm 为 rt 或 plus。需要 websockets 和 DASHSCOPE_API_KEY，会发送任务和目录元数据并产生费用。文件规划实验只公布前五种动作，表格汇总另做本机测试。每轮最多三次决策，调用方可用 record 保存轨迹。模型停止后仍需独立检查目标。日常语音入口不自动调用此实验。
+实验接口 `evaluation.file_planner.solve(root, task, cwd, arm)` 使用合成目录和逻辑工作路径，arm 可选 rt、plus、thinking。需要 websockets 和 DASHSCOPE_API_KEY，会发送任务和目录元数据并产生费用。文件规划实验只公布前五种动作，表格汇总另做本机测试。每题最多三次决策，调用方可用 record 保存轨迹。用 review=False 复现基础对照。默认在模型结束且目录未变化时复核，可用 fallback 指定复核模型。模型停止后仍需独立检查目标。日常语音入口不自动调用此实验。

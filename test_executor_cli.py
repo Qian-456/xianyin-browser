@@ -53,6 +53,18 @@ class ExecutorTests(unittest.TestCase):
         self.assertEqual(calls, ['rt', 'plus'])
         self.assertEqual(result['reason'], 'repeated_plan')
 
+    def test_stream_requires_usage_and_keeps_only_answer(self):
+        from evaluation.file_planner import read_stream
+        events = [
+            b'data: {"model":"sample","choices":[{"delta":{"reasoning_content":"ignored"}}]}',
+            b'data: {"choices":[{"delta":{"content":"{}"}}]}',
+            b'data: {"choices":[],"usage":{"total_tokens":7}}',
+            b'data: [DONE]',
+        ]
+        self.assertEqual(read_stream(events), ('{}', {'total_tokens': 7}, 'sample'))
+        with self.assertRaises(RuntimeError):
+            read_stream(events[:2])
+
 
 if __name__ == '__main__':
     unittest.main()
