@@ -1,10 +1,32 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import Mock
+from evidence_loop import research,STEP
 from evidence_loop import setup, ready, record, excerpts, repeated
 from compact_loop import page_key,query_key
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_delta_loop(self):
+        tools=SimpleNamespace(goal='Name the inventor',pages={},stop='',recent=[],seen=set(),log={'observations':[]},
+                              links={1:('https://example.org','article')},search_run=0)
+        def execute(kind,value):
+            if kind=='read':
+                tools.pages['S1']=('https://example.org','inventor cited by the museum')
+                return dict(id='S1',status='loaded')
+            return dict(matches=[])
+        tools.execute=Mock(side_effect=execute)
+        trace=SimpleNamespace(data={},ask=Mock(side_effect=[
+            dict(needs=[dict(name='inventor')],ops=[dict(kind='read',value='1')]),
+            dict(kind='find',value='museum'),
+            dict(finish=True,quotes=[dict(id=1,source='S1',quote='inventor cited')]),
+            dict(answer='unknown',support=['S1'],missing=['name'])]))
+        result=research(tools,trace,{},None)
+        self.assertEqual(result['status'],'partial')
+        self.assertEqual(tools.execute.call_count,2)
+        self.assertTrue(trace.ask.call_args_list[1].args[0].startswith(STEP))
+        self.assertEqual(trace.data['tree'][1]['source'],'S1')
+
     def test_dependencies(self):
         g=setup([{'name':'identity','after':[2]}, {'name':'value','after':[1]}, {'name':'another clue'}])
         self.assertEqual(ready(g,set()),[1,3])

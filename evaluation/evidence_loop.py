@@ -1,7 +1,7 @@
 """Opt-in B experiment. Keep the source text locally, expose short evidence windows."""
 import re
 from compact_loop import terms, query_key, page_key
-from capabilities import normalize, describe
+from capabilities import normalize
 from specialists import check_answer
 from research_tools import HELP, LOOKUP
 
@@ -10,7 +10,11 @@ PLAN="""Return JSON. First turn only: plan 1-5 evidence needs in dependency orde
 after lists earlier IDs required for this fact. Resolve the most distinctive clue first. Dates of reports may differ from event dates.
 Record exact short supporting text for any needs, never use a URL alone as proof. Collect inputs, leave arithmetic to final synthesis.
 Use one operation for the next gap. If blocked use another clue or defer with "defer":true. Finish once evidence suffices."""
-FINAL="""Answer from read evidence only. Return JSON {"answer":"","support":["S2"],"work":"","missing":[]}.
+STEP="""Reply only with one JSON delta {"kind":"read","value":"1","quotes":[]}. Never echo state, plan or history.
+Optional quotes only for newly resolved needs: [{"id":1,"source":"S2","quote":"exact text under 140 chars"}].
+Record only evidence containing the requested value. A candidate identity must fit the clues. Switch candidate on contradiction.
+Use {"defer":true} if blocked, {"finish":true} if ready. No reasoning or other fields."""
+FINAL="""Answer from read evidence only. Return JSON in order {"support":["S2"],"work":"one short equation or check","missing":[],"answer":""}.
 For a single requested value use only the value in answer, no units or commentary unless requested. Put reasoning, lists, units and checks in work.
 Compute in requested units before rounding. For rankings compare actual rows and list common entries in work.
 For open requests provide a complete answer with observed links. If unsupported, leave answer empty and list gaps."""
@@ -77,7 +81,7 @@ def research(tools,trace,first,root):
         state=dict(task=tools.goal,needs=nodes,active=current,last=last,history=tools.recent[-4:])
         if current and tools.pages:
             state['memory']=excerpts(tools.pages,nodes[current]['name'],480)
-        delta=trace.ask(PLAN+' '+HELP+' '+LOOKUP,state)
+        delta=trace.ask((STEP if nodes else PLAN)+' '+HELP+' '+LOOKUP,state)
         if not nodes:
             nodes=setup(delta.get('needs')) or {1:dict(name=tools.goal[:140],after=[])}
             trace.data['tree']=nodes
@@ -88,8 +92,8 @@ def research(tools,trace,first,root):
         if not queue:break
         active=queue[0]
         trace.data.setdefault('focus',[]).append(active)
-        if delta.get('defer'):continue
-        ops=delta.get('ops') or []
+        if current and delta.get('defer'):continue
+        ops=[delta] if delta.get('kind') else delta.get('ops') or []
         if not isinstance(ops,list) or not ops or not isinstance(ops[0],dict):
             if current==active:skip.add(active)
             continue
