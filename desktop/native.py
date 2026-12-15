@@ -127,7 +127,7 @@ def replace_line(hwnd, index, value, before, valid):
     message(handle,0xb0,c.addressof(lo),c.addressof(hi))
     if (lo.value,hi.value)!=(start,end) or not valid() or editor(hwnd)!=handle or read_lines(hwnd)!=before:
         raise RuntimeError("选择范围不一致")
-    data = c.create_unicode_buffer(value)
+    data = c.create_unicode_buffer(value.replace("\n",sep))
     if not valid():
         raise RuntimeError("写入前目标已变化")
     message(handle,0xc2,1,c.addressof(data))

@@ -60,8 +60,14 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
                 learned = None
                 result.reused = False
         plan = learned or Workflow(action.intent, routes)
-        steps = plan.bind(action.index,action.value)
-        if action.index is not None and (not action.value or len(action.value)>300):
+        bulk = action.mode=='hybrid' and action.background and action.index is not None
+        if bulk and action.value and '\n' in action.value:
+            if not 0 <= action.index or any(c in action.value for c in '\r\0'):
+                raise ValueError('invalid text')
+            steps = (('observe',),('replace_line',action.index,action.value),('verify',))
+        else:
+            steps = plan.bind(action.index,action.value)
+        if action.index is not None and (not action.value or len(action.value)>32000):
             raise ValueError("invalid text")
         event("replay" if learned else "plan")
         guard()
@@ -99,7 +105,9 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
             if index>=len(lines):
                 raise ValueError('line not found')
             expected = lines.copy()
-            expected[index] = value
+            expected[index:index+1] = value.split('\n')
+            if len('\r\n'.join(expected).encode('utf-16-le'))>524288:
+                raise ValueError('too large')
             if expected!=lines:
                 if route=='visual':
                     import re
@@ -116,9 +124,14 @@ def execute(target, action: Action, cancelled: Callable[[],bool], store=None, ve
                     adapter.type_background(target,index,value,lines,valid)
                 else:
                     adapter.replace_line(target.hwnd,index,value,valid)
-                sleep(.2 if route=='visual' else .08)
                 guard()
                 lines = observe()
+                # A compositor may deliver the previous frame. Retry observation only.
+                if route=='visual' and lines!=expected:
+                    guard()
+                    sleep(.016)
+                    guard()
+                    lines = observe()
                 if lines!=expected:
                     raise RuntimeError("postcondition")
             else:

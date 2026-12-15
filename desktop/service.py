@@ -13,7 +13,7 @@ from . import native
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
-HELP = """桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+HELP = """打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
 后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
@@ -136,6 +136,26 @@ class Service(QObject):
     def command(self,cmd,spoken=False):
         if self.busy or self.a.v.voice.request or self.a.w.busy or self.a.manual.busy or self.a.player.active:
             return self.say("正在操作桌面，可先打断。")
+        if cmd=='打开' or cmd.startswith('打开 '):
+            from .launcher import open_local
+            try:
+                return self.say(open_local(cmd[2:].strip(),self.a,spoken,self.confirm))
+            except OSError:
+                return self.say('无法打开，请检查文件位置或应用是否已安装。')
+        quick = re.fullmatch(r'快速输入\s*第([1-9]\d{0,4})行',cmd)
+        if quick and not spoken:
+            from PySide6.QtWidgets import QInputDialog
+            t=self.target
+            if not t or not t.background_ready():
+                return self.say('请先绑定后台记事本。')
+            idx=int(quick[1])-1
+            text,ok=QInputDialog.getMultiLineText(self.a,'快速输入',
+                f'{t.name} · 确定后整段替换第 {idx+1} 行（最多 32000 字）。')
+            if not ok or not text:
+                return self.say('已取消。')
+            if self.busy or t!=self.target or not t.background_ready() or len(text)>32000:
+                return self.say('窗口变化或超长，未输入。')
+            return self.submit(lambda stop: execute(t,Action('hybrid',idx,text,True),stop))
         if cmd=='窗口' and not spoken:
             self.targets = [native.Target.bind(h) for h in native.windows()
                             if native.pid(h)!=os.getpid() and native.title(h)
@@ -237,7 +257,9 @@ class Service(QObject):
                     data = '\n'.join(f"{r['role']}  {r['name']}" for r in inspect_window(t.hwnd))
                 return data if t.valid() else '窗口已变化。'
             if not action.background:
-                time.sleep(.18)
+                deadline=time.monotonic()+.18
+                while not t.foreground() and time.monotonic()<deadline and not cancelled():
+                    time.sleep(.01)
             store = SkillStore(self.db) if action.mode=='learning' else None
             try:
                 return execute(t,action,cancelled,store,native.version(t.process))

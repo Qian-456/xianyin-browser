@@ -289,8 +289,10 @@ class Assistant(QWidget):
             if self.desktop.busy and cmd in ('停止','取消','打断','暂停','取消任务','接管'):
                 self.desktop.cancel()
                 return
-            if cmd.startswith('桌面') and not self.w.replan.held:
-                self.desktop.command(cmd[2:].strip(), spoken=True)
+            from desktop.launcher import command
+            local=command(cmd)
+            if local is not None and not self.w.replan.held:
+                self.desktop.command(local, spoken=True)
                 return
         self.note(role,text)
         if role=='user' and (self.manual.mode() or text.strip(' 。') in ('开启方向控制','关闭方向控制')):
@@ -330,10 +332,12 @@ class Assistant(QWidget):
             if cmd.startswith('打开链接') or not cmd.startswith(('打开','访问','搜索','用 Chrome','用 Edge','新建标签页','新标签页','关闭标签页')):
                 rp.display(rp.held);return self.say('当前页面受限，请先在原页面处理，或明确打开其他网页。',speak=False)
         if rp.plan or self.nav_pending:rp.cancel()
-        if t=='桌面' or t.startswith('桌面 '):
+        from desktop.launcher import command
+        local=command(t)
+        if local is not None:
             if self.v.voice.request or self.w.busy or self.manual.busy or self.player.active:
                 return self.say('请先停止当前操作。',speak=False)
-            return self.desktop.command(t[2:].strip())
+            return self.desktop.command(local)
         manual=self.manual.handle(t,'text')
         if manual:
             if self.tts:self.tts.stop()

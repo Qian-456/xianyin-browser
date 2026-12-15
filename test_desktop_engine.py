@@ -48,6 +48,12 @@ class Execution(TestCase):
         self.native.replace_line.assert_called_once()
         self.visual.replace_line.assert_not_called()
 
+    def test_visual_delayed_frame_only_reads_again(self):
+        self.visual.read_lines.side_effect=[self.rows,self.rows,self.rows,self.after]
+        r=execute(self.target,parse('视觉 替换第2行为NEW'),self.stop)
+        self.assertEqual(r.status,'verified')
+        self.visual.replace_line.assert_called_once()
+
     def test_changed_target(self):
         self.native.read_lines.return_value = self.rows
         self.target.foreground.side_effect = [True,True,False]
