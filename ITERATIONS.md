@@ -12,3 +12,9 @@
 | 搜索结果 | 读取可见标题，过滤敏感链接、去除跟踪参数 | test_search_evidence.py |
 
 当前未实现完整任务跨进程恢复。LangGraph 保存近期对话、目标和最近状态。现有离线事件测试不能证明线上会话一定返回匹配的语音转写。BU Bench 独立评测使用文字输入输出和隔离 Edge，与 Qt 桌面通话分开报告。
+
+## 2026-12-16 本机桌面三模式设计审阅
+
+目标和验收见 [桌面执行设计](DESKTOP_MODES.md)。基于 main 4821539，先固定 165/57 分组与原版回归，再审阅混合优先的共用执行器。未实现新模式，未跑桌面应用或正式评测。
+- 快捷方式启动外层 app.py。对比分支根目录 Python 文件，只有测试辅助 live_web.py 存在内容差异。日常解释器可用 PySide6、cv2，未发现 pywinauto、uiautomation、win32com。尚未选定 UIA 实现。
+- 分组 check 通过。日常解释器在独立工作树以 offscreen 运行 execution_test.py 和 test_replanner.py 均退出 0。后者有 GPU 上下文警告。仅代表离线网页和模拟规划回归，不代表画面或实机操作成功。
