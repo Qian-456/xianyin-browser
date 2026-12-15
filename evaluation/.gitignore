@@ -1,0 +1,8 @@
+*.json
+*.jsonl
+*.csv
+*.html
+*.download
+*.enc
+split_v1.py
+deps/
