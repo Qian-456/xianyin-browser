@@ -19,6 +19,7 @@ class NativeTests(unittest.TestCase):
                 validate(family,op,dict(p))
                 info = request(['office',family,'native',op,'--help'])
                 self.assertIn('--backend',info['options'])
+                self.assertIn('--visible',info['options'])
                 self.assertEqual('--dst' in info['options'],op!='read')
                 self.assertTrue(all('--'+k in info['options'] for k in p))
 
@@ -60,13 +61,16 @@ class NativeTests(unittest.TestCase):
             with patch('desktop.office_native.subprocess.run') as run:
                 for dest in ('data.xlsx','../bad.xlsx','bad.pptx'):
                     self.assertEqual(request(args+[dest])['status'],'error')
+                self.assertEqual(request(args+['out.xlsx','--visible','bad'])['status'],'error')
                 run.assert_not_called()
                 run.side_effect = TimeoutExpired('worker',45)
                 self.assertEqual(request(args+['out.xlsx'])['reason'],'timeout')
                 run.assert_called_once()
+                self.assertFalse(json.loads(run.call_args.kwargs['input'])['visible'])
                 run.side_effect = None
                 run.return_value = CompletedProcess([],0,b'{"version":"dummy"}')
-                self.assertEqual(request(args+['out.xlsx'])['status'],'unverified')
+                self.assertEqual(request(args+['out.xlsx','--visible','yes'])['status'],'unverified')
+                self.assertTrue(json.loads(run.call_args.kwargs['input'])['visible'])
                 self.assertFalse((root/'out.xlsx').exists())
 
     def test_verification(self):

@@ -13,21 +13,53 @@ PROG = {'microsoft': {'sheet':'Excel.Application','ppt':'PowerPoint.Application'
 ALIGN = {'left':1,'center':2,'right':3}
 
 
+def show_copy(path):
+    """Restore only the window carrying this job's unique temporary filename."""
+    import win32gui as gui
+    restored = set()
+    def collect(hwnd, matches):
+        if gui.IsWindowVisible(hwnd) and path.stem.casefold() in gui.GetWindowText(hwnd).casefold():
+            matches.append(hwnd)
+        return True
+    for _ in range(50):
+        matches = []
+        gui.EnumWindows(collect, matches)
+        if len(matches)==1:
+            hwnd = matches[0]
+            if not gui.IsIconic(hwnd):
+                return True
+            if hwnd not in restored:
+                gui.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
+                restored.add(hwnd)
+        time.sleep(.1)
+    return False
+
+
 @contextmanager
-def com_document(family, path, reading, backend):
+def com_document(family, path, reading, backend, visible=False):
     import pythoncom
-    from win32com.client import DispatchEx
+    from win32com.client import DispatchEx, Dispatch
     pythoncom.CoInitialize()
     app = doc = None
     try:
-        app = DispatchEx(PROG[backend][family])
+        connect = Dispatch if visible and backend=='wps' and family=='sheet' else DispatchEx
+        app = connect(PROG[backend][family])
+        if visible and backend=='wps':
+            app.Visible = True
         if family == 'sheet':
             doc = app.Workbooks.Open(str(path), 0, reading)
         else:
-            doc = app.Presentations.Open(str(path), -1 if reading else 0, 0, 0)
+            doc = app.Presentations.Open(str(path), -1 if reading else 0, 0, -1 if visible else 0)
         if Path(doc.FullName).resolve() != path:
             doc = None
             raise RuntimeError('unexpected document')
+        if visible and family=='sheet':
+            app.Visible = True
+        if visible and backend=='wps':
+            window = doc.Windows.Item(1)
+            if family=='sheet':
+                window.Visible = True
+            window.Activate()
         yield doc, str(app.Version)
         if not reading:
             doc.Save()
@@ -52,13 +84,13 @@ def prop(name, value):
 
 
 @contextmanager
-def uno_document(path, reading):
+def uno_document(path, reading, visible=False):
     import uno
     token = 'xy' + uuid.uuid4().hex
     pipe = 'pipe,name=' + token + ';urp;'
     executable = Path(os.environ['XY_LO_PROGRAM'])/'soffice.com'
     process = subprocess.Popen([str(executable), '-env:UserInstallation='+(path.parent/'profile').as_uri(),
-                                '--headless','--norestore','--nodefault','--nofirststartwizard',
+                                '--nologo' if visible else '--headless','--norestore','--nodefault','--nofirststartwizard',
                                 '--accept='+pipe+'StarOffice.ComponentContext'],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                creationflags=subprocess.CREATE_NO_WINDOW)
@@ -83,7 +115,7 @@ def uno_document(path, reading):
         config = provider.createInstanceWithArguments('com.sun.star.configuration.ConfigurationAccess',
             (prop('nodepath','/org.openoffice.Setup/Product'),))
         version = str(config.getByName('ooSetupVersionAboutBox'))
-        options = (prop('Hidden',True),prop('ReadOnly', reading),prop('MacroExecutionMode',0),
+        options = (prop('Hidden',not visible),prop('ReadOnly', reading),prop('MacroExecutionMode',0),
                    prop('UpdateDocMode',0))
         doc = desktop.loadComponentFromURL(path.as_uri(), '_blank', 0, options)
         if doc is None:
@@ -258,13 +290,17 @@ def main():
     path = Path(job['path'])
     backend, family, op = job['backend'],job['family'],job['op']
     reading, uno = op=='read',backend=='libreoffice'
-    runner = uno_document(path,reading) if uno else com_document(family,path,reading,backend)
+    visible = job.get('visible', False)
+    runner = uno_document(path,reading,visible) if uno else com_document(family,path,reading,backend,visible)
     start = time.perf_counter()
     with runner as (doc,version):
+        shown = None
+        if visible:
+            shown = bool(doc.CurrentController.Frame.ContainerWindow.isVisible()) if uno else show_copy(path)
         opened = time.perf_counter()
         data = (sheet_op if family=='sheet' else ppt_op)(doc,op,job['options'],uno)
         applied = time.perf_counter()
-    return dict(version=version, data=data, open_ms=round(1000*(opened-start)),
+    return dict(version=version, data=data, window_shown=shown, open_ms=round(1000*(opened-start)),
                 edit_ms=round(1000*(applied-opened)), save_close_ms=round(1000*(time.perf_counter()-applied)))
 
 

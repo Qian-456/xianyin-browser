@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
@@ -230,6 +231,8 @@ def check_ppt(path, op, p, count):
 def execute(key, options):
     p = dict(options)
     _,family,_,op = key.split('.')
+    visible = p.pop('visible','no')
+    require(visible in ('yes','no'),'visible must be yes or no')
     backend = p.pop('backend')
     require(backend in ('microsoft','wps','libreoffice'),'unknown backend')
     root = Path(p.pop('root'))
@@ -254,9 +257,9 @@ def execute(key, options):
         from pptx import Presentation
         before = len(Presentation(str(src)).slides)
     with tempfile.TemporaryDirectory(prefix='xy-native-',ignore_cleanup_errors=True) as tmp:
-        path = Path(tmp).resolve()/('sample'+ext)
+        path = Path(tmp).resolve()/(('XY'+uuid.uuid4().hex[:12] if visible=='yes' else 'sample')+ext)
         shutil.copyfile(src,path)
-        job = dict(backend=backend,path=str(path),family=family,op=op,options=p)
+        job = dict(backend=backend,visible=visible=='yes',path=str(path),family=family,op=op,options=p)
         try:
             worker = subprocess.run([exe,'-B',str(Path(__file__).with_name('office_worker.py'))],
                 input=json.dumps(job).encode(),capture_output=True,timeout=45,

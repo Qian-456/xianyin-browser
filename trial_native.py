@@ -57,7 +57,7 @@ CASES = {
     ]
 }
 
-def run_case(root,backend,family,op,params):
+def run_case(root,backend,family,op,params,visible=False):
     from desktop.office_native import sheet_data
     from pptx import Presentation
     src = root/('data.xlsx' if family=='sheet' else 'deck.pptx')
@@ -65,6 +65,8 @@ def run_case(root,backend,family,op,params):
     args = ['office',family,'native',op,'--backend',backend,'--root',str(root),'--src',src.name]
     if op!='read':
         args += ['--dst',dst.name]
+    if visible:
+        args += ['--visible','yes']
     for k,v in params.items():
         args.extend(['--'+k,str(v)])
     before = sha256(src.read_bytes()).hexdigest()
@@ -84,6 +86,7 @@ def run_case(root,backend,family,op,params):
         else:
             ok = any(s.has_text_frame and s.text=='KEEP' for s in Presentation(str(dst)).slides[1].shapes)
     row = dict(family=family,op=op,backend=backend,ms=ms,ok=ok,status=res['status'],
+               window_shown=res.get('window_shown'),open_ms=res.get('open_ms'),edit_ms=res.get('edit_ms'),save_close_ms=res.get('save_close_ms'),
                version=res.get('version'),reason=res.get('reason',res.get('error')),
                detail=res.get('detail','')[:170],sha256=before)
     return row
@@ -98,9 +101,10 @@ def main():
         for family,cases in CASES.items():
             for op,params in cases:
                 for b in backends[index:]+backends[:index]:
-                    if sys.argv[1:] and not any(s in (b,op,b+'/'+op) for s in sys.argv[1:]):
+                    filters = [x for x in sys.argv[1:] if x!='--visible']
+                    if filters and not any(s in (b,op,b+'/'+op) for s in filters):
                         continue
-                    row = run_case(root,b,family,op,params)
+                    row = run_case(root,b,family,op,params,visible='--visible' in sys.argv[1:])
                     row['end'] = datetime.now().astimezone().isoformat(timespec='seconds')
                     print(json.dumps(row),flush=True)
                 index = (index+1)%3

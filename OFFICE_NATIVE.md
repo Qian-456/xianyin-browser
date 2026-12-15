@@ -45,3 +45,9 @@ $common = @('--backend','wps','--root','.\work','--src','deck.pptx')
 本机合成复测用项目 Python 执行 `python -B trial_native.py`。仅测试额外需要 [XlsxWriter](https://github.com/jmcnamara/XlsxWriter) 生成输入，见 requirements-native-test.txt。试验会实际调用三套应用，在临时目录执行，输出每次的 JSON 记录。不要提交含环境信息的错误原文。单元回归用 `python -B -m unittest test_office_native`。本功能未自动注册为 Realtime 工具，不需要通话或模型密钥。
 
 [本机实测报告与限制](OFFICE_RESULTS.md)
+
+## 显示副本
+
+原生命令支持 --visible yes，默认 no。操作期间请求显示临时文件，结束后自动关闭副本。可见模式可能切换前台，WPS 表格优先连接可用实例。请勿同时编辑临时副本。仍按文件路径绑定文档，不发送全局按键。返回的 window_shown 表示是否观测到非最小化的 COM 文档窗口或 UNO 报告容器可见，未请求时为空。窗口可能被遮挡，无法确认显示时仍按文件回读独立判断交付结果。
+
+运行 python trial_native.py write add-slide 可复现分段计时，加 --visible 可检查可见模式。open_ms 包括请求显示时的窗口等待，edit_ms 仅统计文档操作，save_close_ms 包括保存和关闭。ms 还包含工作进程和交付核验等开销。

@@ -173,12 +173,13 @@ for family, title, rows in [
         ('add-slide','追加一页并写入文本框','text')])
 ]:
     group('office.'+family+'.native',title,[
-        (name,label,'backend src '+('' if name=='read' else 'dst ')+
+        (name,label,'backend visible? src '+('' if name=='read' else 'dst ')+
          ('' if name=='add-slide' else ('sheet? ' if family=='sheet' else 'slide? '))+opts,
          '仅读取临时副本' if name=='read' else '原生软件保存测试副本，回读目标后交付新文件')
         for name,label,opts in rows],local=True)
 
-HINTS.update(backend='microsoft / wps / libreoffice，需安装指定软件',
+HINTS.update(visible='yes / no，默认 no。显示临时副本，勿手动编辑，完成后自动关闭',
+             backend='microsoft / wps / libreoffice，需安装指定软件',
              sheet='工作表序号，从 1 开始，默认 1', shape='read 返回的唯一对象名',
              range='A1 或 A1:B3，最多 10000 格', formula='例如 =SUM(B2:B5)，支持 SUM、AVERAGE、MIN、MAX、COUNT',
              bold='yes / no',size='字号，6 到 96 磅',align='left / center / right',
