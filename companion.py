@@ -131,14 +131,14 @@ class Assistant(QWidget):
         self.tasks=Notes(self.s,False);self.memory=Notes(self.s,True)
         from agent_session import Session
         self.session=Session(':memory:' if w.testing else None)
-        self.remember=QCheckBox('保存最近 10 条对话，通话时带入最近 5 条')
+        self.remember=QCheckBox('本机续聊 · 显示最近 10 条，通话带入最近 5 条')
         self.remember.setChecked(self.s.value('carry',False,type=bool))
         self.remember.toggled.connect(self.carry)
         if self.remember.isChecked():
             QTimer.singleShot(0,self.restore_chat)
         self.auto=QCheckBox('本次运行允许发送网页控件摘要给语音模型')
         for q in [self.remember,self.auto]:self.memory.layout().addWidget(q)
-        label(self.memory.layout(),'开启续聊后，偏好、待办和近期对话会随通话发给所选服务。控件摘要可能包含网页上的私人文字。')
+        label(self.memory.layout(),'开启后通话还会带入最多 5 条偏好、4 条未完成任务、目标和状态。关闭续聊会清除近期对话，保留手动记忆和任务。控件摘要可能含私人信息。')
         btn(self.memory.layout(),'清除近期对话',self.erase)
         tabs.insertTab(1,self.tasks,'任务');tabs.insertTab(2,self.memory,'记忆')
         w.history.setMaximumHeight(78);tabs.widget(3).layout().addWidget(w.history)
@@ -174,10 +174,6 @@ class Assistant(QWidget):
         col.addWidget(self.entry);self.entry.returnPressed.connect(self.send)
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
-        self.research = QCheckBox('AI 调研')
-        self.research.setToolTip('本次运行允许千问按用量分析调研问题、临时页正文摘录和链接，自主选择公开来源。')
-        self.research.toggled.connect(lambda enabled: None if enabled else w.replan.cancel())
-        row.addWidget(self.research)
         row.addStretch()
         self.cut=btn(row,'打断',self.interrupt,'chip')
         self.cut.setToolTip('停止回答和自动操作，保留通话  Esc')
@@ -285,7 +281,6 @@ class Assistant(QWidget):
                 if text.strip(' 。！!') in ('继续','我已处理','复查','验证完成'):self.w.replan.resume()
                 elif text.strip(' 。！!') in ('取消','停止','取消任务'):self.w.replan.cancel()
                 return
-            self.w.replan.remember(text)
         self.note(role,text)
         if role=='user' and (self.manual.mode() or text.strip(' 。') in ('开启方向控制','关闭方向控制')):
             if text.strip(' ,，。！!、.') in ('停','停下','暂停','停一下','停止','别说了','打断','停止2048','暂停2048'):
@@ -315,24 +310,15 @@ class Assistant(QWidget):
             observe(self.w,done)
     def run(self,t):
         if t=='记个任务':self.entry.setText('添加任务 ');self.entry.setFocus();return
-        from public_queries import public_goal
         rp=self.w.replan
         cmd=t.strip(' 。！!')
         if cmd in ('取消任务','取消','停止','打断','停','暂停','停一下','停下','别说了'):
             rp.cancel();self.interrupt();return
-        goal=public_goal(t)
         if rp.held:
             if cmd in ('我已处理','继续','复查','验证完成'):return rp.resume()
-            if cmd.startswith('打开链接') or (not goal and not cmd.startswith(('打开','访问','搜索','用 Chrome','用 Edge','新建标签页','新标签页','关闭标签页'))):
+            if cmd.startswith('打开链接') or not cmd.startswith(('打开','访问','搜索','用 Chrome','用 Edge','新建标签页','新标签页','关闭标签页')):
                 rp.display(rp.held);return self.say('当前页面受限，请先在原页面处理，或明确打开其他网页。',speak=False)
         if rp.plan or self.nav_pending:rp.cancel()
-        if cmd.startswith(('调研','公开搜索','自动调研')) and not goal:
-            return self.say('这个任务可能涉及特定站点或私人信息。请指定打开的网址，或说明可以换来源。')
-        if goal:
-            self.interrupt()
-            self.say(t,True)
-            self.note('user',t)
-            return rp.start(goal)
         manual=self.manual.handle(t,'text')
         if manual:
             if self.tts:self.tts.stop()

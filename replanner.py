@@ -5,8 +5,7 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLabel
 
 from PySide6.QtNetwork import QNetworkAccessManager
-from public_queries import public_goal, public_url, EXTRACT, snapshot
-import planning_model
+from public_queries import public_url, EXTRACT, snapshot
 
 
 # 页面状态。普通浏览只判断页面是否可用，不收集表单内容。
@@ -53,8 +52,8 @@ class Replanner:
     def __init__(self, w, layout):
         self.w = w
         self.ticket = 0
-        self.plan = self.spoken = None
-        self.net = QNetworkAccessManager(w)
+        self.plan = None
+        self.net = None
         self.reply = None
         self.timeout = QTimer(w, singleShot=True)
         self.timeout.timeout.connect(self.expire)
@@ -88,35 +87,21 @@ class Replanner:
         self.check.setVisible(state != 'denied')
         self.banner.show()
 
-    # 入口。语音必须匹配用户本轮原话，不能由网页或工具自行启动。
-    def remember(self, text):
-        goal = public_goal(text)
-        self.spoken = (goal, time.monotonic()) if goal else None
-
-    def voice_goal(self, target):
-        spoken, self.spoken = self.spoken, None
-        if spoken and time.monotonic() - spoken[1] < 20 and public_goal(target) == spoken[0]:
-            return spoken[0]
-
     def reset_page(self):
         self.w.web.xy_hold = False
         self.banner.hide()
 
-    def start(self, goal, cid=None):
+    def run_experiment(self, goal):
+        # 仅供单独的测试脚本使用。普通对话不读取规划密钥。
+        import planning_model
         w = self.w
-        if not w.assistant.research.isChecked() or not planning_model.api_key(w.voice.key):
-            self.say('公开调研需要勾选输入框旁的「AI 调研」，并配置百炼密钥。也可直接输入「搜索 关键词」。')
-            if cid:
-                w.voice.voice.deliver(cid, dict(status='needs_setup'))
-            return
+        if not planning_model.api_key(w.voice.key):
+            return self.say('实验缺少百炼配置。')
+        if self.net is None:
+            self.net = QNetworkAccessManager(w)
         w.pages.add(start=False, research=True)
-        if cid:
-            w.voice.voice.begin(cid)
-            w.voice.voice.limit = time.monotonic() + 155
-            w.voice.voice.loading = True
         self.plan = goal
         self.steps = []
-        self.caller = cid
         self.blocked = set()
         self.timeout.start(150000)
         self.say('开始公开调研 · ' + goal)
@@ -124,6 +109,7 @@ class Replanner:
 
     # 模型只提议打开公开网址、作答或停止。模型回调过期时丢弃。
     def think(self, page, retry=True):
+        import planning_model
         ticket, gen = self.ticket, self.w.gen
         def done(action):
             if ticket != self.ticket or not self.plan:
@@ -165,7 +151,7 @@ class Replanner:
     def finish(self, status, msg='', **details):
         self.ticket += 1
         self.timeout.stop()
-        self.plan = self.spoken = None
+        self.plan = None
         if self.held and status == 'not_verified':
             self.display(self.held)
         if self.reply:

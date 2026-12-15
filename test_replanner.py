@@ -66,27 +66,36 @@ try:
     waitfor(lambda:not r.held)
     print('challenge and user resume OK',flush=True)
 
-    a.research.setChecked(True)
+    assert not hasattr(a,'research')
+    with patch.object(r,'run_experiment',side_effect=AssertionError('普通对话误触发实验')), \
+         patch('planning_model.api_key',side_effect=AssertionError('不应读取实验密钥')):
+        before=w.web
+        a.run('查一下公开资料')
+        a.spoken('user','查一下公开资料')
+        voice.navigate('standalone','查一下公开资料')
+        assert w.web is before and not r.plan
+        assert received[-1][1]['status']=='invalid_target'
+        assert 'AI 调研' not in a.log.toPlainText()
+    print('general text and voice routing OK',flush=True)
     with patch('planning_model.api_key',return_value='dummy'), patch('planning_model.decide',scripted), \
          patch('replanner.public_url',local), patch('public_queries.public_url',local):
         decisions=[]
         actions=[visit('/p'+str(i)) for i in range(5)] + [visit('/ok'),dict(action='answer',answer='价格为 32000 美元',quote='$32,000')]
-        a.run('调研某个商品的价格')
+        r.run_experiment('调研某个商品的价格')
         waitfor(lambda:not r.plan,12)
         assert len(r.steps)==6 and '价格为 32000 美元' in a.log.toPlainText()
         assert w.web.page().profile().isOffTheRecord()
         print('6 pages, model-driven stop, isolated tab OK',flush=True)
 
         actions=[visit('/deny'),dict(action='open',url=base.replace('127.0.0.1','localhost')+'/ok'),dict(action='answer',answer='已查证',quote='$32,000')]
-        a.spoken('user','查电动车价格')
-        voice.navigate('abc','查电动车价格')
+        r.run_experiment('查电动车价格')
         waitfor(lambda:not r.plan)
-        assert received[-1][1]['status']=='answered',received
+        assert '已查证' in a.log.toPlainText()
         assert not decisions[-2][1] and len(r.steps)==2
-        print('voice cross-source decision without denied page content OK',flush=True)
+        print('experimental cross-source decision without denied page content OK',flush=True)
 
         actions=[visit('/login')]
-        a.run('调研公开数据')
+        r.run_experiment('调研公开数据')
         waitfor(lambda:not r.plan)
         assert r.held=='login'
         w.web.setUrl(QUrl(base+'/ok'))
@@ -96,24 +105,23 @@ try:
         print('login and resume OK',flush=True)
 
         actions=[visit('/ok'),visit('/ok')]
-        a.run('调研公开数据')
+        r.run_experiment('调研公开数据')
         waitfor(lambda:not r.plan)
         assert len(r.steps)==1 and '已访问' in a.log.toPlainText()
         actions=[visit('/ok'),dict(action='answer',answer='错误结论',quote='不存在的引文')]
-        a.run('调研公开数据')
+        r.run_experiment('调研公开数据')
         waitfor(lambda:not r.plan)
         assert '错误结论' not in a.log.toPlainText()
         print('repeat and unsupported answer rejected OK',flush=True)
         n=hits.count('/ok')
-        for mode in ['cancel','switch','disable']:
+        for mode in ['cancel','switch']:
             actions=[visit('/ok')]
-            a.run('调研公开数据')
+            r.run_experiment('调研公开数据')
             if mode=='switch':w.pages.add(start=False)
-            elif mode=='disable':a.research.setChecked(False)
             else:r.cancel()
             wait(300)
             assert not r.plan and hits.count('/ok')==n
-        print('cancel, tab switch, disable OK',flush=True)
+        print('cancel and tab switch OK',flush=True)
 finally:
     s.shutdown()
     w.shutdown()

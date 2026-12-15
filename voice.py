@@ -88,10 +88,16 @@ class Voice(QObject):
         from web_actions import target
         from navigation import safe
         if self.request or self.w.replan.plan or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy'))
+        sources=getattr(self.cloud,'sources',None)
+        if sources and sources.blocked:
+            u=target(t,self.w.assistant.demo)
+            if not sources.allowed(self.w.web,u,t):
+                sources.handoff=True
+                return self.deliver(cid,dict(status='waiting_for_user'))
+            sources.open_tab(self.w.pages)
+            self.begin(cid)
+            return self.go(u)
         if self.w.replan.held:return self.deliver(cid,dict(status='blocked'))
-        goal=self.w.replan.voice_goal(t)
-        if goal:
-            return self.w.replan.start(goal,cid)
         if t.startswith('打开链接 '):return self.tool(cid,'browser_follow',t[5:])
         u=target(t,self.w.assistant.demo)
         if not u or (u!=self.w.assistant.demo and not safe(u)):return self.deliver(cid,dict(status='invalid_target'))
@@ -101,6 +107,10 @@ class Voice(QObject):
         self.request=cid;self.body=None;self.gen=self.w.gen;self.limit=time.monotonic()+38
         self.timer.start()
     def go(self,u):
+        sources=getattr(self.cloud,'sources',None)
+        if sources:
+            from voice_sources import site
+            sources.requested=site(u.host())
         self.loading=True
         self.w.web.setUrl(u)
     def complete(self,cid,status):
@@ -119,6 +129,10 @@ class Voice(QObject):
                 self.clear();self.deliver(cid,d)
             observe(self.w,report)
     def tool(self,cid,name,t):
+        sources=getattr(self.cloud,'sources',None)
+        if sources and sources.blocked and (sources.handoff or sources.view is not self.w.web
+                or name not in ('local_calc','browser_inspect')):
+            return self.deliver(cid,dict(status='waiting_for_user'))
         if self.w.replan.held:return self.deliver(cid,dict(status='blocked'))
         if self.w.replan.plan:return self.deliver(cid,dict(status='busy'))
         import navigation as nav
@@ -172,6 +186,9 @@ class Voice(QObject):
 
 
     def ask(self,cid):
+        sources=getattr(self.cloud,'sources',None)
+        if sources and sources.blocked:
+            return self.deliver(cid,dict(status='waiting_for_user'))
         if self.w.replan.held:return self.deliver(cid,dict(status='blocked'))
         from web_actions import read,scan_rule
         if self.request or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy',rows=[]))
@@ -185,6 +202,10 @@ class Voice(QObject):
             if self.request==cid:self.body=s
         read(self.w,done);self.timer.start()
     def deliver(self,cid,result):
+        sources=getattr(self.cloud,'sources',None)
+        if (sources and self.cloud.pending==cid and result.get('status') in ('blocked','waiting_for_user')
+                and result.get('reason') in ('challenge','denied','login')):
+            result=sources.blocked_result(self.w.web,result['reason']) or result
         if self.cloud is not None:self.cloud.answer(cid,result)
         else:self.send(dict(id=cid,result=result))
     def review(self):
@@ -216,11 +237,8 @@ class Voice(QObject):
 
 
     def clear(self):
-        rp = self.w.replan
-        interrupted = self.request and rp.plan and self.request == rp.caller
         self.route=None
         self.loading=False;self.body=None;self.timer.stop();self.request=None
-        if interrupted:rp.cancel()
         if self.dialog:
             old=self.dialog;self.dialog=None;old.close();old.deleteLater()
     def reply(self,status,rows=None):

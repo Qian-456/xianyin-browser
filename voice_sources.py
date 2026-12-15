@@ -1,0 +1,63 @@
+"""Read-only alternatives for a single Qwen user utterance."""
+import re
+from urllib.parse import unquote
+from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor
+from public_queries import public_goal, public_url, PINNED, PRIVATE
+
+
+def site(host):
+    # Conservative grouping also rejects sibling subdomains and aliases.
+    return '.'.join(host.lower().rstrip('.').split('.')[-2:])
+
+
+class RestrictedSites(QWebEngineUrlRequestInterceptor):
+    def __init__(self, profile, blocked):
+        super().__init__(profile)
+        self.blocked = blocked
+
+    def interceptRequest(self, info):
+        if site(info.requestUrl().host()) in self.blocked:
+            info.block(True)
+
+
+class VoiceSources:
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.item = self.view = None
+        self.goal = self.requested = ''
+        self.blocked = set()
+        self.remaining = 2
+        self.handoff = False
+
+    def blocked_result(self, view, reason):
+        self.view = view
+        url = view.url()
+        self.blocked.update(filter(bool, (site(url.host()), self.requested)))
+        goal = self.goal.strip()
+        from web_actions import SITES
+        locked = re.search(r'当前|这个页|此页|原站|本站|这家|账户|个人|支付|购买|预订|预定|发送|填写|修改|操作|取消|注册|打开|访问|不许|不要|不能|不可以|只从|仅从|限定|必须|通过|(?:在|从|到).{1,16}(?:查|找|搜)',goal)
+        if (reason not in ('challenge','denied') or not self.remaining or self.handoff
+                or not public_url(url.toString()) or not public_goal(goal) or PINNED.search(goal)
+                or locked or any(k in goal.lower() for k in SITES)):
+            self.handoff = True
+            return None
+        return dict(status='alternative_available',reason=reason,excluded=sorted(self.blocked),
+                    remaining=self.remaining)
+
+    def allowed(self, view, url, target):
+        if self.handoff or not self.remaining or self.view is not view or not url:
+            return False
+        if not public_url(url.toString()) or site(url.host()) in self.blocked:
+            return False
+        if PRIVATE.search(unquote(url.toString())) or re.search('账户|支付|购买|注册',target):
+            return False
+        return not url.hasQuery() or bool(re.fullmatch(r'(?:必应|百度)\s*搜索\s+[^?&#]+',target))
+
+    def open_tab(self, pages):
+        self.remaining -= 1
+        self.view = pages.add(start=False, research=True)
+        profile = self.view.page().profile()
+        self.view.voice_filter = RestrictedSites(profile, self.blocked)
+        profile.setUrlRequestInterceptor(self.view.voice_filter)

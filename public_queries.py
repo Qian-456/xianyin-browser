@@ -48,18 +48,47 @@ class ResearchPage(QWebEnginePage):
 
 
 EXTRACT = r"""
-    const root = document.querySelector('article,main,[role=main]') || document.body;
+    const bing = ['www.bing.com','cn.bing.com','bing.com'].includes(location.hostname)
+        && location.protocol === 'https:' && location.pathname === '/search';
+    const results = bing && document.querySelector('#b_results');
+    const root = results || document.querySelector('article,main,[role=main]') || document.body;
     const text = root.innerText.replace(/\s+/g,' ').trim().slice(0,3800);
-    const links = [...root.querySelectorAll('a[href^="/"],a[href^="https://"]')]
-        .filter(a => vis(a) && !a.username && !a.password && a.innerText.trim() && !a.search && !a.hash)
-        .slice(0,12).map(a => [a.innerText.trim().slice(0,60),a.href.slice(0,180)]);
-    return {text,links,found:text.length>40};
+    const links = [], seen = new Set();
+    for (const a of root.querySelectorAll(bing ? '.b_algo h2 a[href]' : 'a[href^="/"],a[href^="https://"]')) {
+        if (!vis(a) || !a.checkVisibility({checkOpacity:true}) || a.closest('[hidden],[inert],[aria-hidden=true],[download]')
+            || a.username || a.password || a.protocol !== 'https:' || a.href.length > 4096) continue;
+        const label = a.innerText.trim();
+        if (!label || /[?@]|\d{8,}/.test(label)) continue;
+        let url = new URL(a.href);
+        // 只在必应结果标题中本地解包标准跳转，绝不请求跟踪地址。
+        if (bing && ['www.bing.com','cn.bing.com','bing.com'].includes(url.hostname) && url.pathname === '/ck/a') {
+            const values = url.searchParams.getAll('u');
+            if (url.port || values.length !== 1 || !/^a1[\w-]+={0,2}$/.test(values[0])) continue;
+            try {
+                const bytes = atob(values[0].slice(2).replace(/-/g,'+').replace(/_/g,'/'));
+                const raw = new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(bytes,c=>c.charCodeAt(0)));
+                if (!raw.startsWith('https://') || /[\x00-\x20\\]/.test(raw)) continue;
+                url = new URL(raw);
+            } catch { continue; }
+        }
+        if (url.protocol !== 'https:' || url.username || url.password || url.port) continue;
+        if ([...url.searchParams.keys()].some(k=>! /^(utm_(source|medium|campaign|term|content|id)|gclid|fbclid|msclkid)$/i.test(k))) continue;
+        url.search = ''; url.hash = '';
+        if (url.href.length > 800 || seen.has(url.href)) continue;
+        seen.add(url.href);
+        links.push([label.slice(0,60), url.href]);
+        if (links.length >= 36) break;
+    }
+    return {text,links,found:bing ? links.length>0 : text.length>40};
 """
 
 
 def snapshot(data):
+    if data.get('state'):
+        return dict(text='', links=[])
     text = data.get('text','')
     text = re.sub(r'[\w.+-]+@[\w.-]+|\b\d{8,}\b', '[已隐藏]', text)
-    links = [(name, url) for name, url in data.get('links', []) if public_url(url)]
+    links = [(name, url) for name, url in data.get('links', [])
+             if public_url(url) and not re.search(r'[?#@]|\d{8,}', unquote(url + ' ' + name))][:12]
     return dict(text=text, links=links)
 
