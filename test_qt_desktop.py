@@ -76,7 +76,12 @@ def main():
             assert not d.busy and 'STALE_REPLY' not in a.log.toPlainText()
             a.spoken('user','桌面读取。')
             assert '绑定未最小化' in a.log.toPlainText()[-120:]
-            print('transcript dispatch, interruption and stale reply verified')
+            with patch.object(d,'confirm',return_value=False):
+                a.spoken('user','请打开 WPS。')
+                assert '已取消' in a.log.toPlainText()[-100:] and d.writer is None
+            assert d.route('打开 WPS，写入测试。',spoken=True).text=='测试。'
+            assert d.route('写入测试') is None
+            print('transcript dispatch, cancellation, punctuation and stale reply verified')
     finally:
         release.set()
         w.shutdown()

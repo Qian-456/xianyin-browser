@@ -171,7 +171,7 @@ class Assistant(QWidget):
         self.filebtn=btn(box,'打开最近下载目录',self.folder,'chip');self.filebtn.hide()
         self.composer=QFrame();self.composer.setObjectName('composer');box.addWidget(self.composer)
         col=QVBoxLayout(self.composer)
-        self.entry=QLineEdit();self.entry.setMaxLength(500);self.entry.setPlaceholderText('试试「打开 BOSS 直聘」或「搜索 AI Agent」')
+        self.entry=QLineEdit();self.entry.setMaxLength(65536);self.entry.setPlaceholderText('试试「打开 WPS，新建文档，写入“周报”」')
         col.addWidget(self.entry);self.entry.returnPressed.connect(self.send)
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
@@ -296,8 +296,7 @@ class Assistant(QWidget):
             if self.desktop.busy and cmd in ('停止','取消','打断','暂停','取消任务','接管'):
                 self.desktop.cancel()
                 return
-            from desktop.launcher import command
-            local=command(cmd)
+            local=self.desktop.route(text,spoken=True)
             if local is not None and not self.w.replan.held:
                 self.desktop.command(local, spoken=True)
                 return
@@ -339,11 +338,13 @@ class Assistant(QWidget):
             if cmd.startswith('打开链接') or not cmd.startswith(('打开','访问','搜索','用 Chrome','用 Edge','新建标签页','新标签页','关闭标签页')):
                 rp.display(rp.held);return self.say('当前页面受限，请先在原页面处理，或明确打开其他网页。',speak=False)
         if rp.plan or self.nav_pending:rp.cancel()
-        from desktop.launcher import command
-        local=command(t)
+        local=self.desktop.route(t)
         if local is not None:
             if self.v.voice.request or self.w.busy or self.manual.busy or self.player.active:
                 return self.say('请先停止当前操作。',speak=False)
+            from desktop.wps_intent import Plan
+            if isinstance(local,Plan):
+                self.say(t if len(t)<=120 else t[:120]+'…',True)
             return self.desktop.command(local)
         manual=self.manual.handle(t,'text')
         if manual:

@@ -13,7 +13,7 @@ from . import native
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
-HELP = """桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+HELP = """打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
 后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
@@ -67,6 +67,8 @@ class Service(QObject):
         self.a = assistant
         self.target = self.file = self.preview = self.last = None
         self.targets = []
+        self.writer = None
+        self.writer_until = 0
         self.serial = 0
         self.stop = Event()
         self.busy = False
@@ -85,9 +87,13 @@ class Service(QObject):
                 self.say("正在停止。已发出的写入请在原窗口核对。")
 
     def shutdown(self):
+        if self.closed:
+            return
         self.closed = True
         self.cancel()
-        self.pool.shutdown(wait=True,cancel_futures=True)
+        if self.writer:
+            self.pool.submit(self.writer.release)
+        self.pool.shutdown(wait=True)
 
     def submit(self,work):
         self.serial += 1
@@ -133,9 +139,42 @@ class Service(QObject):
         return QMessageBox.question(self.a,"弦音 · 本机操作",prompt,
                 QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
 
+    def route(self,text,spoken=False):
+        from .launcher import command
+        from .wps_intent import parse as wps_plan
+        plan = wps_plan(text, time.monotonic()<self.writer_until)
+        if plan is not None:
+            return plan
+        self.writer_until = 0
+        return command(text.strip(' 。！!') if spoken else text)
+
+    def write_document(self,plan,spoken):
+        if plan.question:
+            return self.say(plan.question)
+        if spoken and not self.confirm('在本机 WPS 文字执行这条语音指令？\n'+
+                ('新建文档 ' if plan.create else '')+plan.text[:120]+
+                (' 另存为 '+plan.save+'.docx' if plan.save else '')):
+            return self.say('已取消。')
+        if self.busy or self.closed:
+            return
+        self.writer_until = time.monotonic()+300
+        if self.writer is None:
+            from .wps_writer import Writer
+            self.writer = Writer()
+        loc = QStandardPaths.DesktopLocation if plan.desktop else QStandardPaths.DocumentsLocation
+        folder = Path(QStandardPaths.writableLocation(loc))
+        if not plan.desktop:
+            folder = folder/'弦音'
+        if plan.launch or plan.create:
+            self.say('正在打开 WPS 文字…' if plan.launch else '正在新建 WPS 文档…')
+        self.submit(lambda stop:self.writer.run(plan,folder,stop))
+
     def command(self,cmd,spoken=False):
         if self.busy or self.a.v.voice.request or self.a.w.busy or self.a.manual.busy or self.a.player.active:
             return self.say("正在操作桌面，可先打断。")
+        from .wps_intent import Plan
+        if isinstance(cmd,Plan):
+            return self.write_document(cmd,spoken)
         if not spoken:
             report=re.fullmatch(r'汇总\s+(\S+)\s+(\S+)(?:\s+(\S+))?',cmd)
             if report:
