@@ -16,6 +16,7 @@ class EvidenceTest(unittest.TestCase):
                 return dict(id='S1',status='loaded')
             return dict(matches=[])
         tools.execute=Mock(side_effect=execute)
+        tools.menu=Mock(return_value=[])
         trace=SimpleNamespace(data={},ask=Mock(side_effect=[
             dict(needs=[dict(name='inventor')],ops=[dict(kind='read',value='1')]),
             dict(kind='find',value='museum'),
@@ -25,6 +26,7 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(result['status'],'partial')
         self.assertEqual(tools.execute.call_count,2)
         self.assertTrue(trace.ask.call_args_list[1].args[0].startswith(STEP))
+        self.assertEqual(trace.ask.call_args_list[1].args[1]['choices'],[])
         self.assertEqual(trace.data['tree'][1]['source'],'S1')
 
     def test_dependencies(self):

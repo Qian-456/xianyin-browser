@@ -6,12 +6,13 @@ from specialists import check_answer
 from research_tools import HELP, LOOKUP
 
 PLAN="""Return JSON. First turn only: plan 1-5 evidence needs in dependency order, numbered from 1.
-{"needs":[{"name":"specific fact","after":[]}],"quotes":[{"id":1,"source":"S2","quote":"exact excerpt"}],"ops":[{"kind":"read","value":"1"}],"finish":false}
+Return needs (list of objects with name and after), kind (operation), value (argument). Choose a relevant ID from last.links for read.
 after lists earlier IDs required for this fact. Resolve the most distinctive clue first. Dates of reports may differ from event dates.
 Record exact short supporting text for any needs, never use a URL alone as proof. Collect inputs, leave arithmetic to final synthesis.
 Use one operation for the next gap. If blocked use another clue or defer with "defer":true. Finish once evidence suffices."""
-STEP="""Reply only with one JSON delta {"kind":"read","value":"1","quotes":[]}. Never echo state, plan or history.
-Optional quotes only for newly resolved needs: [{"id":1,"source":"S2","quote":"exact text under 140 chars"}].
+STEP="""Reply only with one JSON object containing kind (operation) and value (argument). Never echo state, plan or history.
+Read only from choices. Search a different query if none relevant. Use find for facts on already read pages.
+Optional quotes is a list of objects with id (need number), source (observed page ID) and quote (literal excerpt under 140 chars).
 Record only evidence containing the requested value. A candidate identity must fit the clues. Switch candidate on contradiction.
 Use {"defer":true} if blocked, {"finish":true} if ready. No reasoning or other fields."""
 FINAL="""Answer from read evidence only. Return JSON in order {"support":["S2"],"work":"one short equation or check","missing":[],"answer":""}.
@@ -79,6 +80,9 @@ def research(tools,trace,first,root):
         if nodes and not available:break
         current=available[0] if available else None
         state=dict(task=tools.goal,needs=nodes,active=current,last=last,history=tools.recent[-4:])
+        if current:
+            state['choices']=last.get('links') or tools.menu(tools.links,nodes[current]['name'])[:4]
+            state['last']={k:v for k,v in last.items() if k not in ('links','alternatives')}
         if current and tools.pages:
             state['memory']=excerpts(tools.pages,nodes[current]['name'],480)
         delta=trace.ask((STEP if nodes else PLAN)+' '+HELP+' '+LOOKUP,state)
