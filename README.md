@@ -1,6 +1,8 @@
 # 弦音 Xianyin · Windows 实时语音助手
 
-**源码可见，个人工作可用。** 采用 [PolyForm Noncommercial 1.0.0](LICENSE) 和[个人工作额外许可](COMMERCIAL.md)。企业商用、向其他公司部署或集成销售，请先联系作者取得书面授权。邮箱 [qianjingchen76@gmail.com](mailto:qianjingchen76@gmail.com)，微信 `lumoabc123`。
+弦音原创代码与文档采用 [MIT 许可证](LICENSE)，允许个人和企业使用、修改、分发及商用。复制或分发软件或其实质性部分时，请保留版权声明和许可声明。第三方内容按各自许可使用，详见[架构参考与第三方声明](ACKNOWLEDGMENTS.md)。
+
+**合作联系**　欢迎交流应用适配、联合开发和企业部署支持。邮箱 [qianjingchen76@gmail.com](mailto:qianjingchen76@gmail.com) · 微信 `lumoabc123`。按 MIT 许可使用弦音无需事先联系。
 
 在仓库根目录运行 `.\xy.cmd list` 查看内部工具，`.\xy.cmd office ppt edit title --help` 查看单个操作。参见 [CLI 目录、会话用法与限制](CLI_CATALOG.md)。旧版 `xianyin_cli.py` 仍然接受原有 JSON 请求。
 
