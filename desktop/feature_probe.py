@@ -28,12 +28,16 @@ def inspect(h,pid,action,want):
     nodes = [UIAElementInfo(h).element]
     found,labels = [],set()
     limit = False
+    eligible = named = 0
     for node in nodes:
         kind = node.CurrentControlType
         if node.CurrentIsPassword or kind in SKIP or not node.CurrentIsEnabled:
             continue
         if kind in ROLES and not node.CurrentIsOffscreen:
-            key = canonical(node.CurrentName or '')
+            name = node.CurrentName or ''
+            eligible += 1
+            named += bool(name)
+            key = canonical(name)
             if key and key!='功能' and (kind!=50004 or key in ('搜索框','地址栏')):
                 labels.add(key)
                 if key==want:
@@ -49,6 +53,8 @@ def inspect(h,pid,action,want):
             child = walker.GetNextSiblingElement(child)
     if not valid():
         return ['window']
+    if action=='统计':
+        return ['counts',len(nodes),eligible,named,int(limit)]
     if action=='列出':
         return ['listed',*sorted(labels)] if labels else ['missing']
     if limit:
@@ -91,7 +97,9 @@ def inspect(h,pid,action,want):
 
 
 if __name__=='__main__':
-    try:
-        print(json.dumps(inspect(*json.loads(sys.stdin.buffer.read())),ensure_ascii=True))
-    except Exception:
-        print('["provider"]')
+    for line in sys.stdin.buffer:
+        try:
+            result = inspect(*json.loads(line))
+        except Exception:
+            result = ['provider']
+        print(json.dumps(result,ensure_ascii=True),flush=True)

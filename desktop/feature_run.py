@@ -1,11 +1,9 @@
 """Shared window selection and bounded navigation for local apps."""
 import ctypes as c
 from ctypes import wintypes as w
-import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 import time
 from . import native,costs
 from .app_launch import exposed
@@ -79,25 +77,8 @@ def prepare(app,link,stop):
 @costs.timed('uia')
 def probe(target,request,stop):
     args = [*target,request.action,request.feature]
-    proc = subprocess.Popen([sys.executable,'-B','-m','desktop.feature_probe'],
-                cwd=Path(__file__).resolve().parents[1],stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW)
-    data = json.dumps(args).encode('ascii')
-    deadline = time.monotonic()+8
-    try:
-        while not stop() and time.monotonic()<deadline:
-            try:
-                output,_ = proc.communicate(data,timeout=.1)
-                return json.loads(output)
-            except subprocess.TimeoutExpired:
-                data = None
-        return ['stopped' if stop() else 'timeout']
-    except (OSError,ValueError):
-        return ['provider']
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.communicate()
+    from .feature_worker import worker
+    return worker.request(args,stop)
 
 
 PAGES = {'下载记录':'downloads','历史记录':'history','设置':'settings','新标签页':'newtab',

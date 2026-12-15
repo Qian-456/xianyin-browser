@@ -19,3 +19,18 @@ class Discovery(unittest.TestCase):
             self.assertEqual(fr.prepare('WPS','x',lambda:False),'existing')
             self.assertEqual(fr.prepare('WPS','x',lambda:True),'stopped')
             launch.assert_not_called()
+
+    def test_worker_stop_before_launch(self):
+        from desktop.feature_worker import Worker
+        worker = Worker()
+        self.assertEqual(worker.request([],lambda:True),['stopped'])
+        self.assertIsNone(worker.proc)
+
+    def test_dead_worker_discarded(self):
+        from desktop.feature_worker import Worker
+        worker = Worker()
+        try:
+            self.assertEqual(worker.request([],lambda:False),['provider'])
+            self.assertIsNone(worker.proc)
+        finally:
+            worker.close()

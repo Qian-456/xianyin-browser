@@ -114,6 +114,18 @@ def run_app(app,tasks,opt,folder,version):
             if result[0]=='listed':
                 found = result[1:]
         record['discovered'] = found
+        if opt.repeat:
+            for template in tasks[1:]:
+                start = time.perf_counter()
+                req = parse(template.format(app=app))
+                measure(req,'repeat',lambda:perform(req,lambda:False),start)
+            from desktop.feature_run import probe,exposed
+            h,pid = select_window(app)
+            if h and exposed(h):
+                req = Request(app,'统计')
+                stats = measure(req,'diagnostic',lambda:probe((h,pid),req,lambda:False))
+                if stats[0]=='counts':
+                    record['nodes_eligible_named_limit'] = stats[1:]
         if opt.catalog:
             extra = queue(previous,found)
             index.parent.mkdir(exist_ok=True)
@@ -126,8 +138,8 @@ def run_app(app,tasks,opt,folder,version):
             if native.pid(h)==pid and not native.u.IsIconic(h):
                 native.u.ShowWindowAsync(h,7)
     path.write_text(json.dumps(record,ensure_ascii=False,indent=2),'utf8')
-    print(app,[(r['result'],round(r['elapsed_ms'])) for r in record['rows'] if r['phase']!='extra'],
-          'extra',dict(Counter(r['result'] for r in record['rows'] if r['phase']=='extra')),flush=True)
+    print(app,[(r['result'],round(r['elapsed_ms'])) for r in record['rows'] if r['phase'] in ('prepare','fixed')],
+          record.get('nodes_eligible_named_limit'), 'extra',dict(Counter(r['result'] for r in record['rows'] if r['phase']=='extra')),flush=True)
     return counts
 
 
@@ -137,6 +149,7 @@ def main():
     parser.add_argument('--run',action='store_true',required=True)
     parser.add_argument('--prepare',action='store_true')
     parser.add_argument('--catalog',action='store_true')
+    parser.add_argument('--repeat',action='store_true')
     opt = parser.parse_args()
     root = Path(__file__).parent
     split = json.loads((root/'basic_split.json').read_text(encoding='utf-8-sig'))
