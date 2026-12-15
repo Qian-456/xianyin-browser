@@ -7,6 +7,28 @@ from compact_loop import page_key,query_key
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_final_read(self):
+        from evidence_loop import final_read
+        from requested_source import Source
+        candidate=('https://stats.example.org/survey','Regional museum attendance')
+        last=dict(action='search',value='museum attendance site:example.org',
+                  links=[candidate],result=dict(status='loaded',links=[[3,'host','label']]))
+        tools=SimpleNamespace(log={'observations':[last]},stop='',pages={},links={3:candidate},
+                              goal='Find regional museum attendance',blocked=set(),seen=set())
+        self.assertEqual(final_read(tools,None),3)
+        self.assertIsNone(final_read(tools,Source('different.org')))
+        tools.stop='user_required'
+        self.assertIsNone(final_read(tools,None))
+        tools.stop=''
+        tools.blocked={'example.org'}
+        self.assertIsNone(final_read(tools,None))
+        tools.blocked.clear()
+        last['links']=[]
+        self.assertIsNone(final_read(tools,None))
+        last['links']=[candidate]
+        tools.seen.add(('read',page_key(candidate[0])))
+        self.assertIsNone(final_read(tools,None))
+
     def test_source_scope_and_history(self):
         from source_choices import pool
         links={1:('https://docs.example.org/index','museum index'),

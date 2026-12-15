@@ -93,7 +93,33 @@ def repeated(tools,kind,value):
     if kind=='search' and tools.search_run>=2:return True
     return (kind,query_key(value)) in tools.seen
 
-def research(tools,trace,first,root,ranked=False,directed=False):
+def final_read(tools,spec):
+    """One useful unread result from the final successful search, or abstain."""
+    from source_choices import scope,words
+    from compact_loop import host,overlaps
+    observations=tools.log['observations']
+    if tools.stop or not observations:return
+    last=observations[-1]
+    if last.get('action')!='search' or last['result'].get('status')!='loaded':return
+    query=last['value']
+    domain=scope(query)
+    required=spec and not any(spec.matches(url) for url,_ in tools.pages.values())
+    fresh={page_key(u) for u,_ in last.get('links',[])}
+    options=[]
+    for i,_,_ in last['result'].get('links',[]):
+        if i not in tools.links:continue
+        url,title=tools.links[i]
+        if page_key(url) not in fresh or repeated(tools,'read',str(i)) or overlaps(url,tools.blocked):continue
+        if domain and not (host(url)==domain or host(url).endswith('.'+domain)):continue
+        if required and not spec.matches(url):continue
+        if re.search(r'/(?:search|tags?|login|crossword-solver|jobs|popular)(?:/|\?|$)',url,re.I):continue
+        shared=words(title)&words(query)
+        anchor=shared&words(tools.goal)
+        if len(shared)<2 or not anchor:continue
+        options.append((len(anchor),len(shared),-i))
+    if options:return -max(options)[-1]
+
+def research(tools,trace,first,root,ranked=False,directed=False,follow=False):
     from requested_source import requested,choose,evidence,verify
     from source_choices import pool
     from focus import CATALOG, MAP, focus
@@ -175,6 +201,11 @@ def research(tools,trace,first,root,ranked=False,directed=False):
         tries[active]=tries.get(active,0)+1
         if tries[active]>=5:skip.add(active)
     trace.data['deferred']=sorted(skip)
+    if follow:
+        link=final_read(tools,spec)
+        if link:
+            extra=tools.execute('read',str(link))
+            trace.data['final_read']=dict(link=link,id=extra.get('id'),status=extra.get('status'))
     if not tools.pages:return dict(answer='',status='no_evidence',missing=list(nodes))
     sources=excerpts(tools.pages,tools.goal+' '+' '.join(x['name'] for x in nodes.values()))
     packet=dict(task=tools.goal,needs=nodes,sources=sources)
