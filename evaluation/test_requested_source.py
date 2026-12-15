@@ -1,9 +1,18 @@
 import unittest
 from types import SimpleNamespace
-from requested_source import requested,choose,evidence,verify,page_key
+from requested_source import requested,choose,evidence,verify,page_key,first_title,concise
 
 
 class RequestedSourceTests(unittest.TestCase):
+    def test_query_selection(self):
+        self.assertEqual(first_title('Check the Library page on the Blue Bird for dates.'),'Library Blue Bird')
+        self.assertIsNone(first_title('Use some public source.'))
+        self.assertEqual(concise('first and second'),'first and second')
+        self.assertLessEqual(len(concise('article year research findings '*10)),120)
+        for suffix in (' https://example.org', ' user@host', ' password',' token=abc',' 验证码'):
+            q='article year research findings '*10+suffix
+            self.assertEqual(concise(q),q)
+
     def test_host(self):
         rule=requested('Use the statistics from data.example.org.')
         self.assertTrue(rule.matches('https://data.example.org/report'))

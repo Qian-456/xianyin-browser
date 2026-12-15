@@ -82,10 +82,10 @@ class Tree:
 def lightweight(tools,trace,first,root):
     from focus import focus
     mode=os.getenv('XY_RESEARCH_MODE')
-    if mode in ('evidence','ranked','source'):
+    if mode in ('evidence','ranked','source','direct'):
         from evidence_loop import research
         trace.data['mode']=mode
-        return research(tools,trace,first,root,ranked=mode=='ranked',directed=mode=='source')
+        return research(tools,trace,first,root,ranked=mode=='ranked',directed=mode in ('source','direct'))
     return focus(tools,trace,Tree(),root,PLAN.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
 
 def batch_baseline(tools,trace,first):
@@ -169,6 +169,9 @@ def run(root,arm,n,tag):
     data=dict(arm=arm,pos=n,id=task['task_id'],engine='app.Browser/ResearchPage',events=[],calls=[],observations=[],started=time.time())
     trace=Trace(dest,goal,data)
     tools=Research(goal,data,trace.save,window)
+    direct=arm=='B' and os.getenv('XY_RESEARCH_MODE')=='direct'
+    from requested_source import first_title,concise
+    title_query=first_title(goal) if direct else None
     def work():
         try:
             if urls:
@@ -177,6 +180,9 @@ def run(root,arm,n,tag):
                     tools.links[idx]=(url,'User source')
                 data['first_action']={'read':1}
                 first=tools.execute('read',1)
+            elif title_query:
+                data['first_action']={'search':title_query,'origin':'requested_title'}
+                first=tools.execute('search',title_query)
             else:
                 rt=CheckedReplay('qwen')
                 try:
@@ -184,7 +190,9 @@ def run(root,arm,n,tag):
                     pick=rt.turn(goal,data['calls'],False)
                     data['first_action']=pick
                 finally:rt.close()
-                first=tools.execute('search',pick['search']) if pick.get('search') else {}
+                query=pick.get('search')
+                if direct and isinstance(query,str):query=concise(query)
+                first=tools.execute('search',query) if query else {}
             data['result']=lightweight(tools,trace,first,root) if arm=='B' else native(tools,trace,first)
             if task.get('answer') and data['result'].get('answer'):
                 data['exact_match']=norm(data['result']['answer'])==norm(task['answer'])

@@ -24,10 +24,29 @@ class Source:
         if not self.title:return True
         return key(unquote(u.path.rstrip('/').split('/')[-1]))==self.title
 
+TITLE=re.compile(r'\b([A-Z][\w-]+) page (?:for|on|about) (?:the )?([A-Z][\w-]*(?: [A-Z][\w-]*){0,6})\b')
+
+def first_title(goal):
+    match=TITLE.search(goal)
+    if match and requested(goal).title:
+        query=' '.join(match.groups())
+        if len(query)<=120:return query
+
+def concise(query):
+    """Shorten plain overlong word lists only. Leave restricted syntax to the normal validator."""
+    if len(query)<=180 or not re.fullmatch(r'[\w\s–-]+',query):return query
+    if re.search(r'password|token|api.?key|密码|验证码',query,re.I):return query
+    selected=[]
+    for word in dict.fromkeys(query.split()):
+        if word.lower() in ('a','an','the','and','from','with','was','were','of','by','that','which','this','for','to'):continue
+        if len(' '.join(selected+[word]))>120:break
+        selected.append(word)
+    return ' '.join(selected) or query
+
 def requested(goal):
     explicit=re.search(r'\b(?:from|on|using|according to|use)\s+((?:[a-z0-9-]+\.)+[a-z]{2,24})\b',goal,re.I)
     if explicit:return Source(explicit[1].lower().removeprefix('www.'))
-    page=re.search(r'\b([A-Z][\w-]+) page (?:for|on|about) (?:the )?([A-Z][\w-]*(?: [A-Z][\w-]*){0,6})\b',goal)
+    page=TITLE.search(goal)
     if page:return Source(key(page[1]),key(page[2]),True)
     name=re.search(r'(?i:\baccording to) ([A-Z][\w-]*(?: [A-Z][\w-]*){1,6}),',goal)
     if name:return Source(key(name[1]),named=True)

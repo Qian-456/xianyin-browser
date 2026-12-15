@@ -2,6 +2,8 @@
 
 ## 小样本证据实验
 
+`XY_RESEARCH_MODE` 还支持 `ranked`（历史候选排序）、`source`（指定来源与原文核验）、`direct`（在 source 上优先检索明确命名的页面）。这些模式相互独立，核验失败的草稿不计入通过数。
+
 在 PowerShell 中设置 `$env:XY_RESEARCH_MODE='evidence'` 后使用 B 入口。默认 B 不变。对 5–10 个固定开发题分别运行同一标签，换版本使用新标签。运行 `python evaluation/sample_metrics.py DATA 1,2,3,4,5 OLD NEW`，其中示例序号替换为实际开发序号。输出依次给出 Realtime 输入、输出、Plus 输入、输出和其中缓存输入。seconds 是逐题耗时之和，span 含并行和任务间隔。没有参考答案的题单独核实。用完清除该环境变量。
 
 在本机数据目录执行 `python PATH/baseline_report.py . base75d86 private-baseline75 forms2 forms3`，使用已有进度、回放和人工复核记录生成 CSV 与 HTML。可选的补测标签单独统计。使用 `python PATH/trace_waste.py private-xy-base75d86-B` 估计重复动作相关调用量，不等于可节省量。PATH 为本目录路径。
