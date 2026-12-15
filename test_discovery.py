@@ -104,3 +104,12 @@ class Discovery(unittest.TestCase):
         kids.Length = 1
         text.CurrentIsPassword = True
         self.assertIsNone(caption(node,None))
+
+    def test_handoff_is_observation_only(self):
+        from desktop import handoff
+        from desktop.features import Request as fr_request
+        with patch.object(handoff,'exposed',return_value=True),patch.object(handoff,'process_name',return_value='chrome.exe'), \
+             patch.object(fr.native,'title',return_value='其他标签 - Chrome'):
+            self.assertFalse(handoff.visible_host('网址导航',1))
+            self.assertEqual(handoff.observe('网址导航','x',lambda:True),'no_link')
+            self.assertEqual(fr.perform(fr_request('网址导航','找到','菜单'),lambda:False),['launcher'])

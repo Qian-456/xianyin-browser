@@ -99,6 +99,10 @@ def run_app(app,tasks,opt,folder,version):
         def ready():
             if windows(app):
                 return ['existing']
+            if opt.verify_handoff:
+                from desktop.handoff import HANDLERS,observe
+                if app in HANDLERS:
+                    return [observe(app,shortcut(app,desktop_dirs()),lambda:False)]
             with costs.step('shortcut'):
                 link = installed_link(app)
             return [prepare(app,link,lambda:False)]
@@ -125,7 +129,7 @@ def run_app(app,tasks,opt,folder,version):
                 req = Request(app,'统计')
                 stats = measure(req,'diagnostic',lambda:probe((h,pid),req,lambda:False))
                 if stats[0]=='counts':
-                    record['nodes_eligible_named_limit'] = stats[1:]
+                    record['probe_counts'] = stats[1:]
         if opt.catalog:
             extra = queue(previous,found)
             index.parent.mkdir(exist_ok=True)
@@ -139,7 +143,7 @@ def run_app(app,tasks,opt,folder,version):
                 native.u.ShowWindowAsync(h,7)
     path.write_text(json.dumps(record,ensure_ascii=False,indent=2),'utf8')
     print(app,[(r['result'],round(r['elapsed_ms'])) for r in record['rows'] if r['phase'] in ('prepare','fixed')],
-          record.get('nodes_eligible_named_limit'), 'extra',dict(Counter(r['result'] for r in record['rows'] if r['phase']=='extra')),flush=True)
+          record.get('probe_counts'), 'extra',dict(Counter(r['result'] for r in record['rows'] if r['phase']=='extra')),flush=True)
     return counts
 
 
@@ -150,6 +154,7 @@ def main():
     parser.add_argument('--prepare',action='store_true')
     parser.add_argument('--catalog',action='store_true')
     parser.add_argument('--repeat',action='store_true')
+    parser.add_argument('--verify-handoff',action='store_true')
     opt = parser.parse_args()
     root = Path(__file__).parent
     split = json.loads((root/'basic_split.json').read_text(encoding='utf-8-sig'))
