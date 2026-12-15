@@ -148,9 +148,27 @@ class Service(QObject):
         self.writer_until = 0
         return command(text.strip(' 。！!') if spoken else text)
 
+    def shortcut(self,query,spoken):
+        from .app_launch import shortcut,installed_wps,launch
+        from .launcher import desktop_dirs
+        link = shortcut(query,desktop_dirs())
+        if not link:
+            return False
+        folder = installed_wps(link)
+        if (spoken or not folder) and not self.confirm('请确认打开桌面快捷方式。\n'+str(link)):
+            self.say('已取消。')
+            return True
+        if not self.closed and not self.busy:
+            if folder:
+                self.writer_until = time.monotonic()+300
+            self.submit(lambda stop:launch(link,stop,folder))
+        return True
+
     def write_document(self,plan,spoken):
         if plan.question:
             return self.say(plan.question)
+        if plan.home and self.shortcut('WPS Office',spoken):
+            return
         if spoken and not self.confirm('在本机 WPS 文字执行这条语音指令？\n'+
                 ('新建文档 ' if plan.create else '')+plan.text[:120]+
                 (' 另存为 '+plan.save+'.docx' if plan.save else '')):
@@ -166,7 +184,7 @@ class Service(QObject):
         if not plan.desktop:
             folder = folder/'弦音'
         if plan.launch or plan.create:
-            self.say('正在打开 WPS 文字…' if plan.launch else '正在新建 WPS 文档…')
+            self.say('正在打开 WPS…' if plan.launch else '正在新建 WPS 文档…')
         self.submit(lambda stop:self.writer.run(plan,folder,stop))
 
     def command(self,cmd,spoken=False):
@@ -211,6 +229,8 @@ class Service(QObject):
                     return (notes if cmd=='笔记清单' else media)(path)
                 return self.submit(analyze)
         if cmd=='打开' or cmd.startswith('打开 '):
+            if self.shortcut(cmd[2:].strip(),spoken):
+                return
             from .launcher import open_local
             try:
                 return self.say(open_local(cmd[2:].strip(),self.a,spoken,self.confirm))

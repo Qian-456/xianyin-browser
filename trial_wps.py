@@ -49,7 +49,7 @@ def main():
         first = '周会纪要'
         second = '周五下午三点，核对本周销售数据。'
         title = '弦音周会纪要-'+suffix
-        send('帮我打开 WPS','已打开 WPS 文字')
+        send('帮我打开 WPS 文字','已打开 WPS 文字')
         send('然后新建一个空白文档','新建文档')
         send('写入“'+first+'”','写入 4 字')
         send('追加一行“'+second+'”','追加')

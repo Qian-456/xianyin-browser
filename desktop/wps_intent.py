@@ -12,6 +12,7 @@ class Plan:
     save: str = ''
     desktop: bool = False
     question: str = ''
+    home: bool = False
 
 
 APP = r'(?:w\s*p\s*s|ｗｐｓ)(?:\s*office)?(?:\s*文字)?'
@@ -37,7 +38,7 @@ def parse(text, active=False):
             return None
     rest = tail(raw[op.end():] if op else raw)
     if op and not rest.strip('！!'):
-        return Plan(launch=True)
+        return Plan(launch=True,home='文字' not in op[0])
     new = NEW.match(rest)
     if new:
         rest = tail(rest[new.end():])

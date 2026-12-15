@@ -31,7 +31,19 @@ def ready_window(doc,stop):
 def show(h):
     if native.u.IsIconic(h):
         native.u.ShowWindow(h,9)
-    native.u.SetForegroundWindow(h)
+    u = native.u
+    if u.SetForegroundWindow(h) or u.GetForegroundWindow()==h:
+        return
+    # Windows may withhold keyboard focus. Raise only our own document window
+    # without activating it, and immediately return it to the ordinary layer.
+    from ctypes import c_int,wintypes as w
+    from .app_launch import exposed
+    if exposed(h) or u.GetWindowLongW(h,-20)&8:
+        return
+    u.SetWindowPos.argtypes = [w.HWND,w.HWND,c_int,c_int,c_int,c_int,w.UINT]
+    flags = 0x0013  # SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
+    if u.SetWindowPos(h,-1,0,0,0,0,flags):
+        u.SetWindowPos(h,-2,0,0,0,0,flags)
 
 
 def body(doc):

@@ -16,9 +16,12 @@ def command(text):
     m=re.fullmatch(r'(?:请)?(?:帮我)?打开\s*(?:电脑)?桌面(?:上)?(?:的)?\s*(.*)',text)
     if m:
         return '打开 '+(m[1].strip() or '桌面')
-    m=re.fullmatch(r'(?:请)?(?:帮我)?打开\s*(.+)',text)
-    if m and m[1].strip().casefold() in ALIASES:
-        return '打开 '+m[1].strip()
+    m=re.fullmatch(r'(?:请)?(?:帮我)?(?:打开|启动|运行)\s*(.+)',text)
+    if m:
+        from .app_launch import shortcut
+        name=m[1].strip(' 。！!')
+        if name.casefold() in ALIASES or shortcut(name,desktop_dirs()):
+            return '打开 '+name
     if text.startswith('桌面'):
         return text[2:].strip()
     return None

@@ -11,7 +11,7 @@ from desktop.wps_writer import Writer
 class Commands(TestCase):
     def test_open(self):
         for cmd in ['帮我打开wps','请把 WPS 打开。','启动WPS文字','打开 WPS Office！','打开桌面上的WPS']:
-            self.assertEqual(parse(cmd),Plan(launch=True),cmd)
+            self.assertEqual(parse(cmd),Plan(launch=True,home='文字' not in cmd),cmd)
 
     def test_sequence(self):
         self.assertEqual(parse('然后新建一份空白文档',True),Plan(create=True))
