@@ -31,7 +31,7 @@ B 的 InteractionTests 入口仅接受指定模拟域的单条挑战页地址。
 
 更新后的 B 采用单缺项调度，支持 OM2W2、WebBenchREAD、GAIA、BrowseComp 四类固定训练题的公开只读任务。有明确公开网址时先读指定页，其余由 Realtime 发起查询。每轮仅让模型更新当前项，连续五次尝试未解决且无正文匹配或路线进展时暂存该项。未设整题截止。能力注册和参数规范化见 capabilities.py，公开会议目录及地图工具见 specialists.py。学术目录来自 Paper Copilot paperlists，缓存于 DATA/private-catalog，回放中记录源地址和 SHA256，目录属于第三方资料。网址出现、字段存在及词项重合只用于筛查，仍需核实内容。路线解析当前偏向英文页面及美国地址。离线检查另运行 test_focus.py。原先的批处理实验保留在 batch_baseline，历史说明见下文。
 
-实验入口为 `python evaluation/compare_bc.py DATA B 16 TAG`。B 或 C 分别指定轻量编排或 Deep Agents。序号只接受固定 V1 训练集的公开只读题，运行前确认允许公开检索。TAG 使用新的字母数字标识，禁止覆盖旧回放。并行运行时每个进程独占一个窗口。依赖见 requirements-bc.txt，另需原桌面与评测环境、百炼环境变量。不会修改默认语音入口。
+实验入口为 `python evaluation/compare_bc.py DATA B 16 TAG`。B 或 C 分别指定轻量编排或 Deep Agents。仅使用固定 V1 开发集，运行前确认允许公开检索。B 另支持上文限定的模拟交互页。TAG 使用新的字母数字标识，禁止覆盖旧回放。并行运行时每个进程独占一个窗口。依赖见 requirements-bc.txt，另需原桌面与评测环境、百炼环境变量。不会修改默认语音入口。
 
 ### 历史 run3 配置
 
