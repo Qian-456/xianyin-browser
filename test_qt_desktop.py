@@ -82,6 +82,18 @@ def main():
             assert d.route('打开 WPS，写入测试。',spoken=True).text=='测试。'
             assert d.route('写入测试') is None
             print('transcript dispatch, cancellation, punctuation and stale reply verified')
+            import json
+            d.cost_file=root/'costs.jsonl'
+            with patch('desktop.feature_run.perform',return_value=['listed','新建','视图']) as feature:
+                send('查看WPS的功能')
+                send('然后查看功能')
+                assert feature.call_count==2 and feature.call_args.args[0].app=='WPS'
+                send('桌面 成本')
+                records=[json.loads(row) for row in d.cost_file.read_text(encoding='utf8').splitlines()]
+                assert len(records)==2 and all(r['result']=='listed' for r in records)
+                assert '本地操作' in a.log.toPlainText()[-200:]
+                assert d.route('搜索天气') is None and d.route('打开设置') is None
+            print('basic action context and cost accounting verified')
     finally:
         release.set()
         w.shutdown()

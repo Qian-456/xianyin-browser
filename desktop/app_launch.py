@@ -5,7 +5,7 @@ from pathlib import Path
 import os
 import re
 import time
-from . import native
+from . import native,costs
 
 NAMES = {
     'wps':'WPS Office', 'wps office':'WPS Office', 'chrome':'Google Chrome',
@@ -78,7 +78,8 @@ def belongs(h,folder):
 def launch(link,stop,wps_folder=None):
     if stop():
         return '已停止。'
-    os.startfile(str(link))
+    with costs.step('shell_open'):
+        os.startfile(str(link))
     if not wps_folder:
         return '已请求系统打开 '+link.stem
     until = time.monotonic()+12

@@ -9,11 +9,11 @@ import time
 from PySide6.QtCore import QObject, Signal, Slot, QStandardPaths, Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QLabel
-from . import native
+from . import native,costs
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
 
-HELP = """打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
+HELP = """桌面 成本 · 查看最近 8 次操作\n切换到微信 / 查看 WPS 的功能 / 找到微信的搜索框 / 打开 WPS 表格 / 打开 LibreOffice 演示\n打开 WPS，然后新建文档，写入“会议纪要” → 追加一行“周五复盘” → 保存到桌面，命名为周报\n桌面 汇总 地区 金额 100 / 桌面 笔记清单 / 桌面 打包 / 桌面 验包 / 桌面 媒体检查\n打开桌面上的周报 / 打开 Shotcut / 桌面 打开\n桌面 快速输入 第2行（整段替换）\n桌面 窗口 → 桌面 绑定 1 → 桌面 预览 / 桌面 控件
 后台独占测试副本可用「桌面 后台 混合 读取」，仅支持非最小化记事本。「桌面 后台 导出副本」另存新文本。\n绑定记事本后可用「桌面 混合 读取」「桌面 学习 替换第2行为OMEGA」。默认混合，另有纯视觉（仅从首行可见的短英文单词测试页）。替换需确认，不自动保存。
 「桌面 文件」读取 ODT、ODS、弦音示例 PPTX 或单轨 MLT。「桌面 拼接 2」按选取顺序各取前 2 秒，生成 25 fps 的 Shotcut 工程。「桌面 副本 Blue Harbor => Red Bay」生成新办公文件。
 「桌面 技能」查看本机记录，「桌面 清除技能」删除。按打断停止。"""
@@ -69,12 +69,17 @@ class Service(QObject):
         self.targets = []
         self.writer = None
         self.writer_until = 0
+        self.app_context = None
+        self.app_until = 0
         self.serial = 0
         self.stop = Event()
         self.busy = False
         self.closed = False
         self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix="desktop")
         self.db = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))/'desktop_skills.sqlite'
+        self.cost_file = self.db.with_name('desktop_operations.jsonl')
+        self.route_at = None
+        self.running_cost = None
         self.done.connect(self.receive,Qt.QueuedConnection)
 
     def say(self,text):
@@ -94,6 +99,8 @@ class Service(QObject):
         if self.writer:
             self.pool.submit(self.writer.release)
         self.pool.shutdown(wait=True)
+        if self.running_cost:
+            self.running_cost.finish('cancelled')
 
     def submit(self,work):
         self.serial += 1
@@ -101,10 +108,29 @@ class Service(QObject):
         self.busy = True
         self.last = None
         seq = self.serial
+        op = costs.current.get()
+        self.running_cost = op
+        if op:
+            op.queued = True
         def job():
             try:
-                output = work(self.stop.is_set) if not self.stop.is_set() else '已停止'
+                if op:
+                    with op.bind(), costs.step('worker',tool=False):
+                        output = work(self.stop.is_set) if not self.stop.is_set() else '已停止'
+                    if isinstance(output,Result):
+                        op.row['result'] = output.status
+                    elif isinstance(output,str) and op.row['result']=='unverified':
+                        if output.startswith(('已打开 WPS 文字','WPS 文字 ·','已显示 WPS')):
+                            op.row['result']='verified'
+                        elif output.startswith('已请求'):
+                            op.row['result']='requested'
+                        elif output.startswith(('无法','未确认','WPS 操作未核实')):
+                            op.row['result']='failed'
+                else:
+                    output = work(self.stop.is_set) if not self.stop.is_set() else '已停止'
             except Exception as e:
+                if op:
+                    op.row['result']='error'
                 output = f'无法完成（{type(e).__name__}），请核对目标与格式。未自动重试。'
             if not self.closed:
                 self.done.emit(seq,output)
@@ -115,6 +141,9 @@ class Service(QObject):
         if self.closed or seq!=self.serial:
             return
         self.busy = False
+        op,self.running_cost = self.running_cost,None
+        if op and not op.finish('cancelled' if self.stop.is_set() else None):
+            self.say('本次操作成本未能写入本机日志。')
         if self.stop.is_set():
             return
         if isinstance(output,Result):
@@ -136,17 +165,63 @@ class Service(QObject):
             self.say(str(output)[:1800] or '未发现可读内容。')
 
     def confirm(self,prompt):
-        return QMessageBox.question(self.a,"弦音 · 本机操作",prompt,
-                QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
+        with costs.step('confirm',tool=False):
+            ok = QMessageBox.question(self.a,"弦音 · 本机操作",prompt,
+                    QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
+        if not ok:
+            costs.status('cancelled')
+        return ok
 
     def route(self,text,spoken=False):
+        self.route_at = time.perf_counter()
         from .launcher import command
         from .wps_intent import parse as wps_plan
+        from .features import parse as feature
+        req = feature(text,self.app_context if time.monotonic()<self.app_until else None)
+        if req is not None:
+            return req
         plan = wps_plan(text, time.monotonic()<self.writer_until)
         if plan is not None:
             return plan
-        self.writer_until = 0
+        self.writer_until = self.app_until = 0
         return command(text.strip(' 。！!') if spoken else text)
+
+    def remember_app(self,name):
+        from .features import app_name
+        self.app_context = app_name(name)
+        self.app_until = time.monotonic()+300
+        if self.app_context!='WPS':
+            self.writer_until = 0
+
+    def feature(self,req,spoken):
+        from .feature_run import perform,describe,windows,direct_page
+        from .features import APPS
+        if spoken and not self.confirm(f'在本机执行「{req.app} · {req.action}{req.feature}」？'):
+            return self.say('已取消。')
+        if self.busy or self.closed:
+            return
+        link = None
+        if req.action=='打开' and APPS[req.app] and not direct_page(req) and not windows(req.app):
+            from .app_launch import shortcut
+            from .launcher import desktop_dirs
+            link = shortcut(req.app,desktop_dirs())
+            if link and not self.confirm(f'先启动 {req.app}，再打开{req.feature}？\n{link}'):
+                return self.say('已取消。')
+        if self.busy or self.closed:
+            return
+        self.remember_app(req.app)
+        def run(stop):
+            if link and not stop():
+                from .app_launch import launch
+                launch(link,stop)
+                with costs.step('wait_window',tool=False):
+                    until = time.monotonic()+12
+                    while not stop() and time.monotonic()<until and not windows(req.app):
+                        time.sleep(.12)
+            result = perform(req,stop)
+            costs.status(result[0])
+            return describe(req,result)
+        self.submit(run)
 
     def shortcut(self,query,spoken):
         from .app_launch import shortcut,installed_wps,launch
@@ -159,6 +234,7 @@ class Service(QObject):
             self.say('已取消。')
             return True
         if not self.closed and not self.busy:
+            self.remember_app(query)
             if folder:
                 self.writer_until = time.monotonic()+300
             self.submit(lambda stop:launch(link,stop,folder))
@@ -175,6 +251,7 @@ class Service(QObject):
             return self.say('已取消。')
         if self.busy or self.closed:
             return
+        self.remember_app('WPS')
         self.writer_until = time.monotonic()+300
         if self.writer is None:
             from .wps_writer import Writer
@@ -188,9 +265,28 @@ class Service(QObject):
         self.submit(lambda stop:self.writer.run(plan,folder,stop))
 
     def command(self,cmd,spoken=False):
+        start,self.route_at = self.route_at,None
+        if isinstance(cmd,str) and cmd in ('成本','操作成本'):
+            return self.say(costs.recent(self.cost_file))
+        op = costs.Operation(self.cost_file,*costs.identify(cmd),start=start)
+        try:
+            with op.bind():
+                return self.dispatch(cmd,spoken)
+        except Exception:
+            op.row['result']='error'
+            raise
+        finally:
+            if not op.queued and not op.finish():
+                self.say('本次操作成本未能写入本机日志。')
+
+    def dispatch(self,cmd,spoken=False):
         if self.busy or self.a.v.voice.request or self.a.w.busy or self.a.manual.busy or self.a.player.active:
+            costs.status("busy")
             return self.say("正在操作桌面，可先打断。")
         from .wps_intent import Plan
+        from .features import Request
+        if isinstance(cmd,Request):
+            return self.feature(cmd,spoken)
         if isinstance(cmd,Plan):
             return self.write_document(cmd,spoken)
         if not spoken:

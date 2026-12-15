@@ -1,7 +1,7 @@
 """One Writer instance per assistant. All COM calls stay on the desktop worker."""
 from pathlib import Path
 import time
-from . import native
+from . import native,costs
 
 
 def writer_windows():
@@ -46,10 +46,12 @@ def show(h):
         u.SetWindowPos(h,-2,0,0,0,0,flags)
 
 
+@costs.timed('read_back')
 def body(doc):
     return doc.Content.Text.removesuffix('\r')
 
 
+@costs.timed('verify_file')
 def check_docx(path,expected):
     from zipfile import ZipFile
     from xml.etree import ElementTree as ET
@@ -77,6 +79,7 @@ class Writer:
             self.com.CoUninitialize()
             self.com = None
 
+    @costs.timed('writer_launch')
     def launch(self,stop):
         if self.app is not None:
             try:
@@ -128,7 +131,8 @@ class Writer:
             return '已停止。'
         steps = []
         if plan.create:
-            self.doc = self.app.Documents.Add()
+            with costs.step('new_document'):
+                self.doc = self.app.Documents.Add()
             self.expected = ''
             steps.append('新建文档')
         doc = self.doc
@@ -150,7 +154,8 @@ class Writer:
             value = plan.text.replace('\r\n','\r').replace('\n','\r')
             content = self.expected+('\r' if self.expected else '')+value
             end = doc.Content.End-1
-            doc.Range(end,end).InsertAfter(content[len(self.expected):])
+            with costs.step('insert_text'):
+                doc.Range(end,end).InsertAfter(content[len(self.expected):])
             if body(doc)!=content:
                 return '写入后回读不一致，已停止。请检查文档，未重复输入。'
             self.expected = content
@@ -162,7 +167,8 @@ class Writer:
             folder.mkdir(parents=True,exist_ok=True)
             if dest.exists() or dest.is_symlink() or body(doc)!=self.expected:
                 return '目标或内容发生变化，未另存。'
-            doc.SaveAs(str(dest),12)
+            with costs.step('save_as'):
+                doc.SaveAs(str(dest),12)
             if not doc.Saved or Path(doc.FullName)!=dest or not check_docx(dest,self.expected):
                 return '另存后未通过正文核验，请检查文件。'
             steps.append('已保存并核对正文\n'+str(dest))

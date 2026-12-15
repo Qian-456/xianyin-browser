@@ -343,7 +343,8 @@ class Assistant(QWidget):
             if self.v.voice.request or self.w.busy or self.manual.busy or self.player.active:
                 return self.say('请先停止当前操作。',speak=False)
             from desktop.wps_intent import Plan
-            if isinstance(local,Plan):
+            from desktop.features import Request
+            if isinstance(local,(Plan,Request)):
                 self.say(t if len(t)<=120 else t[:120]+'…',True)
             return self.desktop.command(local)
         manual=self.manual.handle(t,'text')
