@@ -113,3 +113,11 @@ class Discovery(unittest.TestCase):
             self.assertFalse(handoff.visible_host('网址导航',1))
             self.assertEqual(handoff.observe('网址导航','x',lambda:True),'no_link')
             self.assertEqual(fr.perform(fr_request('网址导航','找到','菜单'),lambda:False),['launcher'])
+
+    def test_identifier_requires_entire_semantic_token(self):
+        from desktop.feature_probe import classify
+        self.assertEqual(classify(50000,'','','btnMainMenu'),'菜单')
+        self.assertEqual(classify(50004,'','','SearchLineEdit'),'搜索框')
+        self.assertEqual(classify(50000,'','','SearchBtn'),'查找按钮')
+        self.assertIsNone(classify(50000,'','','resetSettingsButton'))
+        self.assertIsNone(classify(50000,'','','deleteMenuButton'))

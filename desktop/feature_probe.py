@@ -15,6 +15,20 @@ def canonical(name):
     return KEYS.get(re.sub(r'[(（](?:(?:ctrl|alt|shift)\+[\w+\-]+|f\d{1,2})[)）]$','',name))
 
 
+def structured_tag(identifier):
+    # Require a complete role token and a complete semantic stem, never a substring.
+    s = re.sub(r'[_\-.\s]','',identifier.casefold())
+    stem = re.fullmatch(r'(?:(?:btn|cmd|action)([a-z]+)|([a-z]+?)(?:btn|button|toolbutton|action|lineedit|textbox|editbox|textinput))',s)
+    if not stem:
+        return None
+    token = stem[1] or stem[2]
+    return {'settings':'设置','preferences':'设置','options':'设置','setting':'设置',
+            'mainmenu':'菜单','appmenu':'菜单','menubar':'菜单','menu':'菜单',
+            'search':'搜索框','find':'搜索框','quicksearch':'搜索框',
+            'zoomout':'缩小','zoomin':'放大','back':'返回','forward':'前进',
+            'refresh':'刷新','reload':'刷新','fullscreen':'全屏','help':'帮助'}.get(token)
+
+
 def classify(kind,name,help_text='',identifier=''):
     label = canonical(name)
     if not label:
@@ -24,7 +38,7 @@ def classify(kind,name,help_text='',identifier=''):
         label = {'searchbox':'搜索框','searchedit':'搜索框','searchinput':'搜索框',
                  'searchfield':'搜索框','searchbutton':'查找按钮','settingsbutton':'设置',
                  'btnsettings':'设置','menubutton':'菜单','mainmenubutton':'菜单',
-                 'appmenubutton':'菜单','btnmenu':'菜单'}.get(token)
+                 'appmenubutton':'菜单','btnmenu':'菜单'}.get(token) or structured_tag(identifier)
     if kind in (50003,50004):
         return label if label in ('搜索框','地址栏') else None
     if label=='搜索框':
