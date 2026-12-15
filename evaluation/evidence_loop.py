@@ -147,7 +147,7 @@ def final_read(tools,spec):
         options.append((len(anchor),len(shared),-i))
     if options:return -max(options)[-1]
 
-def research(tools,trace,first,root,ranked=False,directed=False,follow=False,numeric=False):
+def research(tools,trace,first,root,ranked=False,directed=False,follow=False,numeric=False,early=False):
     from requested_source import requested,choose,evidence,verify
     from source_choices import pool
     from focus import CATALOG, MAP, focus
@@ -168,6 +168,13 @@ def research(tools,trace,first,root,ranked=False,directed=False,follow=False,num
                 trace.data['preferred_link']=candidate
                 last=tools.execute('read',str(candidate))
                 if tools.stop:break
+        if early and spec and tools.pages:
+            from quantity_checks import early_interval
+            answer=early_interval(tools.goal,spec,tools.pages)
+            if answer:
+                trace.data['matched_sources']=answer['support']
+                trace.data['early_finish']=answer['method']
+                return check_answer(verify(answer,answer['support'],tools.pages),tools)
         available=ready(nodes,skip)
         if nodes and not available:break
         current=available[0] if available else None

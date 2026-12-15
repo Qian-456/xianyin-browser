@@ -2,6 +2,8 @@
 
 ## 小样本证据实验
 
+在 direct 上逐项增加的模式有 `follow`（搜索结束时检查相关未读候选）、`numeric`（保留相关单位片段）和 `early`（单一图表时长核算）。回放的 final_read 记录补读，early_finish 记录是否提前完成。
+
 `XY_RESEARCH_MODE` 还支持 `ranked`（历史候选排序）、`source`（指定来源与原文核验）、`direct`（在 source 上优先检索明确命名的页面）。这些模式相互独立，核验失败的草稿不计入通过数。
 
 在 PowerShell 中设置 `$env:XY_RESEARCH_MODE='evidence'` 后使用 B 入口。默认 B 不变。对 5–10 个固定开发题分别运行同一标签，换版本使用新标签。运行 `python evaluation/sample_metrics.py DATA 1,2,3,4,5 OLD NEW`，其中示例序号替换为实际开发序号。输出依次给出 Realtime 输入、输出、Plus 输入、输出和其中缓存输入。seconds 是逐题耗时之和，span 含并行和任务间隔。没有参考答案的题单独核实。用完清除该环境变量。

@@ -2,6 +2,19 @@ import unittest
 from quantity_checks import interval,scaled,checked
 
 class Checks(unittest.TestCase):
+    def test_early_chart(self):
+        from quantity_checks import early_interval
+        from requested_source import requested
+        q='According to Metro Watch, how many years to increase by 9 percentage points from 32% for urban commuters?'
+        pages={'A':('https://metrowatch.org/chart','Urban commuters 2002 2008 2011 32% 41% 51%')}
+        rule=requested(q)
+        self.assertEqual(early_interval(q,rule,pages)['answer'],'6')
+        self.assertIsNone(early_interval(q,None,pages))
+        self.assertIsNone(early_interval(q+' Also explain.',rule,pages))
+        self.assertIsNone(early_interval(q.replace('urban','rural'),rule,pages))
+        self.assertIsNone(early_interval(q,rule,dict(pages,B=pages['A'])))
+        self.assertIsNone(early_interval(q,rule,{'A':('https://another.org',pages['A'][1])}))
+
     def test_chart(self):
         pages={'S4':('url','2001 2003 2008 70% 63% 75%')}
         q='How many years to change by 7 percentage points from 70%?'

@@ -34,6 +34,25 @@ def interval(goal,pages):
                         matches.append(dict(answer=str(b-a),support=[sid],work=f'{a}: {x}% → {b}: {y}%, {b}-{a}={b-a}',evidence=quote,method='chart_interval'))
     if len(matches)==1:return matches[0]
 
+def early_interval(goal,spec,pages):
+    """Only one requested duration, one named source and an unambiguous chart."""
+    if not spec or not re.search(r'\bhow (?:long|many years)\b',goal,re.I):return
+    if goal.count('?')>1 or re.search(r'\b(?:and|also|compare|explain|include|provide|list|cite|why|which year|respectively|before|after|between|since)\b',goal,re.I):return
+    if len(re.findall(r'\d+(?:\.\d+)?',goal))!=2:return
+    if len(re.findall(r'\d+(?:\.\d+)?\s*(?:%|percentage points)',goal,re.I))!=2:return
+    selected={s:p for s,p in pages.items() if spec.matches(p[0])}
+    if sum(1 for _,t in selected.values() for _ in series(t))!=1:return
+    calc=interval(goal,selected)
+    if not calc:return
+    url,body=selected[calc['support'][0]]
+    start=body.index(calc['evidence'])
+    context=body[max(0,start-350):start+len(calc['evidence'])+180].lower()
+    subject=re.sub(r'^according to [^,]+,\s*','',goal.lower())
+    ignore=set('what how long many years take took number year from with when change changed changes percentage percent points decrease increase starting point initial value rate did that were this have does'.split())
+    keywords=set(re.findall(r'[a-z]{4,}',subject))-ignore
+    if len(keywords)<2 or not keywords.issubset(set(re.findall(r'[a-z]{4,}',context))):return
+    return dict(**calc,calculation=calc,source_url=url,missing=[],status='candidate')
+
 def scaled(goal,result,pages):
     m=re.search(r'\b(?:how many|in|expressed in)\s+(hundred|thousand|million|billion)s?\s+(?:of\s+)?([a-z]+)\b',goal,re.I)
     if not m or not result.get('support') or result.get('missing'):return
