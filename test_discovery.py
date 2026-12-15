@@ -47,3 +47,11 @@ class Discovery(unittest.TestCase):
         self.assertIsNone(classify(50000,'清除设置','','settingsButton'))
         self.assertIsNone(parse('打开微信的关注'))
         self.assertEqual(parse('找到微信的关注').feature,'关注')
+
+    def test_probe_read_only(self):
+        from desktop.feature_probe import read_key
+        from types import SimpleNamespace
+        node = SimpleNamespace(CurrentHelpText='Settings and more',CurrentAutomationId='')
+        self.assertEqual(read_key(node,50000,''),'菜单')
+        self.assertEqual(read_key(node,50000,'搜索'),'查找按钮')
+        self.assertIsNone(read_key(node,50004,'地址不明'))

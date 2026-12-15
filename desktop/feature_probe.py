@@ -33,8 +33,7 @@ def classify(kind,name,help_text='',identifier=''):
         return label
 
 
-def read_key(node,kind):
-    name = node.CurrentName or ''
+def read_key(node,kind,name):
     key = classify(kind,name)
     if key or kind not in (50000,50003,50004,50031):
         return key
@@ -50,37 +49,40 @@ def inspect(h,pid,action,want):
     from pywinauto.uia_element_info import UIAElementInfo
     from .app_launch import exposed
     api = IUIA()
-    walker = api.iuia.ControlViewWalker
+    cache = api.iuia.CreateCacheRequest()
+    cache.TreeScope = 1
+    for prop in (30003,30010,30019,30022):  # type, enabled, password, offscreen
+        cache.AddProperty(prop)
+    control = api.iuia.ControlViewCondition
     def valid():
         return native.pid(h)==pid and exposed(h)
     if not valid():
         return ['window']
-    nodes = [UIAElementInfo(h).element]
+    nodes = [UIAElementInfo(h).element.BuildUpdatedCache(cache)]
     found,labels = [],set()
     limit = False
     eligible = named = 0
     for node in nodes:
-        kind = node.CurrentControlType
-        if node.CurrentIsPassword or kind in SKIP or not node.CurrentIsEnabled:
+        kind = node.CachedControlType
+        if node.CachedIsPassword or kind in SKIP or not node.CachedIsEnabled:
             continue
-        if kind in ROLES and not node.CurrentIsOffscreen:
+        if kind in ROLES and not node.CachedIsOffscreen:
             name = node.CurrentName or ''
             eligible += 1
             named += bool(name)
-            key = canonical(name)
-            if key and key!='功能' and (kind!=50004 or key in ('搜索框','地址栏')):
+            key = read_key(node,kind,name)
+            if key:
                 labels.add(key)
                 if key==want:
                     found.append((kind,node))
-        if kind in (50004,50020,50007,50029):
+        if kind in (50003,50004,50020,50007,50029):
             continue
-        child = walker.GetFirstChildElement(node)
-        while child:
-            if len(nodes)>=400:
-                limit = True
-                break
-            nodes.append(child)
-            child = walker.GetNextSiblingElement(child)
+        # Retrieve only direct children. Keep account and document subtrees closed.
+        children = node.FindAllBuildCache(2,control,cache)
+        room = 400-len(nodes)
+        size = children.Length
+        limit |= size>room
+        nodes.extend(children.GetElement(i) for i in range(min(size,room)))
     if not valid():
         return ['window']
     if action=='统计':
@@ -94,9 +96,11 @@ def inspect(h,pid,action,want):
     kind,node = found[0]
     if action=='找到':
         return ['found',ROLES[kind]]
+    if want in READ_ONLY:
+        return ['unsupported']
     if action!='打开' or node.CurrentIsOffscreen or not node.CurrentIsEnabled or canonical(node.CurrentName or '')!=want:
         return ['window']
-    if kind==50004:
+    if kind in (50003,50004):
         node.SetFocus()
         return ['focused' if node.CurrentHasKeyboardFocus else 'requested']
     if kind in (50019,50024):
