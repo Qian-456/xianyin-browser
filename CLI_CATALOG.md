@@ -1,0 +1,143 @@
+# 弦音内部 CLI 能力目录
+
+按集成分支 fa896ea 的产品入口和独立工具盘点。下列路径是封装设计，尚未实现 xy 命令。只列可追溯的业务能力，不把测试夹具、私有评测工具、内部算法或每个界面按钮变成独立命令。
+
+## 如何浏览
+
+拟定用 `xy list` 查看根，用 `xy office list` 查看办公分组，用 `xy office ppt list` 查看 PPT 子组，用 `xy office ppt edit title --help` 获取参数。已知路径直接执行。每层只返回直接子项的名字、用途、类型和可用状态，缺依赖说明原因。能力 search 仅保留名称。目录中的缩进表示路径，同行逗号分隔同级叶子。
+
+| 标记 | 现状 |
+|---|---|
+| C | 已有独立 JSON CLI 动作，括号内为原操作名或参数 |
+| D | 桌面助手已接入，可能需要选文件、授权、绑定窗口或已安装软件 |
+| W | 需要弦音浏览器或助手会话，部分操作只有界面入口 |
+| T | 会话内的文字调试或受限测试入口，不保证可通过语音调用 |
+
+## office · 办公文档
+
+```text
+office
+  ppt
+    text
+      read           T  按页读取 PPTX 文字
+      replace        T  定位唯一匹配页，在副本替换文字
+    edit
+      title          C  修改标题占位符，可参考另一页标题样式与位置 (pptx_edit / title)
+      content        C  修改正文占位符 (pptx_edit / content)
+      table-row      C  替换整行单元格文字 (pptx_edit / table_row)
+  sheet
+    ods
+      read           T  读取支持的 ODS 工作表与行
+      replace        T  在副本中单次替换
+    report
+      from-csv       C,T  按列分组、金额汇总、可选最低值，生成 ODS 明细与汇总 (csv_report)
+  doc
+    odt
+      read           T  读取支持的 ODT 段落
+      replace        T  在副本中单次替换
+    wps
+      launch, new    D  打开 WPS 文字、新建文档
+      write, append  D  写入或追加文字，受目标窗口限制
+      save           D  按现有计划保存并检查 DOCX
+  suite
+    wps, libreoffice D  请求打开文字、表格或演示组件
+  export
+    xlsx             D  ODS 转 XLSX
+    docx             D  ODT 转 DOCX
+    pdf              D  ODT、ODS、ODP、PPTX、DOCX、XLSX 转 PDF
+```
+
+- **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。两条入口的定位方式不同。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
+- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 当前是转换输出或 PDF 转换输入，不能推断支持任意 Excel 单元格编辑、公式重算、排序或图表。CSV 汇总应回读明细、组数与总额。
+- **应用依赖** 见 [WPS 指令](desktop/wps_intent.py)、[文字执行](desktop/wps_writer.py)、[组件分发](desktop/feature_run.py)。export 依赖本机 LibreOffice。打开组件、完成文件写入、渲染保真分别核验。文件格式转换只在 export 注册一次。
+
+## web · 浏览器
+
+```text
+web
+  tab
+    new, switch, close, restore  W  新建、切换、关闭、恢复标签页
+  page
+    open, query                  W  打开安全网址、发起站点或公开搜索
+    inspect, read                W  页面观察、按字段规则读取
+    find, scroll                 W  页内查找、上下翻页
+    bookmark, export-pdf         W  收藏、保存当前网页为 PDF
+    handoff                      W  将可转交网址交给外部浏览器
+  link
+    enumerate, follow            W  列出链接、定位并访问
+  form
+    inspect, filters             W  查看控件、列出筛选项
+    fill, select                 W  填写或选择单字段
+    batch, filter                W  批量填写或设置筛选
+    candidate, date              W  点选候选、日期
+    verify                       W  现有写入后的延迟回读步骤
+  research
+    query, resume, cancel        W  公开查询、人工处理后复查、取消
+  collect
+    pick, save-rule, forget      W  选取页面字段、保存或清除站点规则
+    scan, verify, copy           W  采集、核查、复制表格结果
+    report                       W  按现有页面规则整理报告
+    download                     W  支持的 GitHub 仓库、arXiv、JOSS 资料
+    translate-paper              W  已下载论文的翻译入口，依赖本机配置
+  demo
+    manual, play, stop           W  已适配页面的手动操作、自动演示和停止
+```
+
+- [标签页](browser_tabs.py)、[导航](navigation.py)、[网页读取](web_actions.py)、[表单](form_controls.py) 依赖当前 Qt 页面及异步回调。绑定原标签、页面代次、任务标识，跳转后重取观察。外部打开网址不能自动带回结果。点选成功仍需检查页面变化。
+- [助手路由](companion.py)、[资料解析](fetch_public.py)、[重规划](replanner.py)、[手动操作](manual_controls.py)、[演示](tile_player.py)。网页 query 访问网站，能力目录 list 只读本地元数据。隔离模拟表单的评测能力不自动计入产品。
+
+## 其他分组
+
+```text
+file
+  inspect                          C  空 actions 返回目录状态，含 ZIP 成员摘要
+  mkdir, write-text                C  新目录、新 TXT (mkdir, write_text)
+  copy, move                       C  工作区内复制、移动 (copy, move)
+  open                             D  按名称或选择打开本地目标
+  notes                            T  检查 Markdown 或 TXT 笔记
+  zip
+    pack                           C,T  打包新 ZIP (zip)
+    inspect                        T  检查压缩包
+desktop
+  app
+    version, interfaces            D  查询已识别应用的版本和接口
+    launch, switch, close          D  启动、切换、显式请求关闭
+    open-file                      D  指定应用打开所选文件
+  feature
+    enumerate, locate, open        D  列出入口、定位、打开受支持功能
+  window
+    minimize, maximize, restore    D  最小化、最大化、还原
+    enumerate, bind                T  查看和绑定测试窗口
+    preview, controls              T  预览和 UIA 检查
+  notepad
+    inspect, replace-line          D  混合、视觉、学习模式，限定记事本
+    quick-input, background-copy   T  后台测试副本快速输入、核对后导出 TXT
+  skill
+    show, clear                    T  查看或确认清空本机桌面技能
+  cost                             D  查看操作成本
+media
+  inspect                          T  检查支持的图片和视频
+  shotcut
+    build, inspect                 T  生成 MLT 工程、读取时间线帧区间
+assistant
+  voice
+    interrupt, end-call            W  打断、挂断
+  task
+    add, show                      W  添加或查看本地任务
+  memory
+    add, show                      W  记住或查看本地记录
+  session
+    resume, clear                  W  恢复上下文、清除近期对话
+  calc
+    compare, date, interval        W  本地比价、日期和间隔计算
+```
+
+依据包括 [旧 CLI](xianyin_cli.py)、[文件工具](desktop/file_tools.py)、[桌面分发](desktop/service.py)、[应用功能](desktop/features.py)、[窗口关闭](desktop/closing.py)、[记事本](desktop/engine.py)、[技能](desktop/learning.py)、[视频工程](desktop/shotcut.py)、[本地计算](local_calc.py)。UIA 和 OCR 是观察后端，未承诺任意应用读写。真实渲染回归独立于工程生成。
+
+## 执行和模型边界
+
+现有独立入口为 `python -B xianyin_cli.py --root <隔离目录>`，标准输入接收一个 JSON 请求，例如 `{"actions":[]}`。限一次性单写者目录，最多 32 个动作，按序执行，已完成动作不会自动撤销。返回 completed、error、state，须另核验业务结果。目录上限 300 项。桌面入口为同一工作树的 desktop.cmd → app.py → companion.py。不能假定旧 CLI 已与语音会话互通。
+
+1. [Realtime](qwen_live.py) 当前为 qwen3.8-omni-flash-realtime。现有工具为 browser_open、browser_inspect、browser_follow、browser_control、xunye_read_fields、local_calc、end_call。参见[语音工具路由](voice.py)和[字段采集](app.py)。桌面转写另走助手路由。目录叶子不等于模型已注册工具。
+2. [网页 Planner](planning_model.py) 默认 qwen-flash，可用 XIANYIN_PLANNER_MODEL 配置。优先复用通话面板密钥，支持 DASHSCOPE_API_KEY。当前 JSON 输出，关闭深度思考。独立文件规划实验不改变桌面配置。
+3. 后续封装按“发现 → 绑定对象 → 执行 → 回读 → 语音反馈”验收。打断后先确认已有副作用，禁止把请求已发出播报为任务完成。真实通话与脚本结果分开记录。
