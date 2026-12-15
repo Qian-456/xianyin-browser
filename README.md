@@ -56,13 +56,14 @@
 ```powershell
 git clone https://github.com/Qian-456/xianyin-browser.git
 Set-Location xianyin-browser
-git switch main
+git switch integration/executor-cli
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
 
-当前是浏览器分支。可以先运行 `.\.venv\Scripts\python.exe test_search_evidence.py`，在离线模拟页面上检查搜索结果提取，不需要模型密钥。
+浏览器回归测试。可以先运行 `.\.venv\Scripts\python.exe test_search_evidence.py`，在离线模拟页面上检查搜索结果提取，不需要模型密钥。
+桌面回归测试。可以先运行 `.\.venv\Scripts\python.exe -m unittest test_features` 做离线检查。试用时在弦音输入「桌面」查看指令，输入「桌面 成本」查看本机操作开销。
 
 千问语音在通话面板输入百炼密钥，默认地域可留空工作空间。文字和语音共用浏览器的网页工具。续聊默认关闭，可在「记忆」中管理。另一个可选语音入口依赖独立安装的 Brah 和本地桥接，本仓库未附带该运行环境。
 
@@ -75,3 +76,7 @@ python -m venv .venv
 ## 回归检查
 
 运行 `python execution_test.py` 和 `python test_replanner.py`，后者使用本地测试页面和模拟规划结果。仓库不包含评测题库、用户配置、浏览历史和运行日志。评测脚本的通过率不能代表桌面语音端的成功率。
+
+## 本机桌面试验
+
+在助手中输入「桌面」。见 [操作说明](DESKTOP_GUIDE.md) 与 [首轮实测和限制](DESKTOP_RESULTS.md)。

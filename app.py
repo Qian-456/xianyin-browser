@@ -277,6 +277,7 @@ class Browser(QMainWindow):
             success=(self.first==['270-450元/天','350-450元/天','面议','200-300元/天'] and self.hit==3 and rows[0]['value']=='320-480元/天' and counts==[1,3,0] and self.changed_ok and all(r['ok'] for r in rows))
             QApplication.exit(0 if success else 4)
     def shutdown(self):
+        self.assistant.desktop.shutdown()
         self.voice.stop()
         self.gen+=1;self.thread.quit();self.thread.wait()
 if __name__=='__main__':

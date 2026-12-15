@@ -104,6 +104,8 @@ class Assistant(QWidget):
     def __init__(self,w,side,tabs,outer,demo):
         super().__init__(side);self.w=w;self.v=v=w.voice;self.side=side;self.tabs=tabs;self.demo=demo
         self.s=QSettings('BrowserAssistantDemo','Companion' if not w.testing else 'CompanionTest')
+        from desktop.service import Service
+        self.desktop=Service(self)
         self.orb=Orb(w.centralWidget());w.centralWidget().installEventFilter(self)
         self.orb.clicked.connect(self.toggle);self.orb.raise_()
         side.setMinimumWidth(398)
@@ -129,8 +131,7 @@ class Assistant(QWidget):
             b=btn(row,title,lambda n=n:tabs.setCurrentIndex(n),'pill');b.setCheckable(True);self.group.addButton(b,n)
         tabs.setTabText(0,'网页');tabs.insertTab(0,self,'对话')
         self.tasks=Notes(self.s,False);self.memory=Notes(self.s,True)
-        from agent_session import Session
-        self.session=Session(':memory:' if w.testing else None)
+        self._session=None
         self.remember=QCheckBox('本机续聊 · 显示最近 10 条，通话带入最近 5 条')
         self.remember.setChecked(self.s.value('carry',False,type=bool))
         self.remember.toggled.connect(self.carry)
@@ -165,12 +166,12 @@ class Assistant(QWidget):
         col.addStretch()
         self.log=QTextBrowser();self.log.setOpenLinks(False);self.stack.addWidget(self.log)
         row=QHBoxLayout();box.addLayout(row)
-        for t in ['读取本页','网页操作','生成报告']:
+        for t in ['读取本页','网页操作','生成报告','桌面']:
             btn(row,t,lambda t=t:self.run(t),'chip')
         self.filebtn=btn(box,'打开最近下载目录',self.folder,'chip');self.filebtn.hide()
         self.composer=QFrame();self.composer.setObjectName('composer');box.addWidget(self.composer)
         col=QVBoxLayout(self.composer)
-        self.entry=QLineEdit();self.entry.setMaxLength(500);self.entry.setPlaceholderText('试试「打开 BOSS 直聘」或「搜索 AI Agent」')
+        self.entry=QLineEdit();self.entry.setMaxLength(65536);self.entry.setPlaceholderText('试试「打开 WPS，新建文档，写入“周报”」')
         col.addWidget(self.entry);self.entry.returnPressed.connect(self.send)
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
@@ -238,6 +239,7 @@ class Assistant(QWidget):
         else:self.status.setToolTip('')
         if live and self.tts and self.tts.state()==QTextToSpeech.Speaking:self.tts.stop()
     def interrupt(self,remote=False):
+        self.desktop.cancel()
         if self.w.replan.plan:self.w.replan.cancel()
         if self.tts:self.tts.stop()
         self.player.stop()
@@ -256,6 +258,14 @@ class Assistant(QWidget):
     def send(self):
         s=self.entry.text().strip()
         if s:self.entry.clear();self.run(s)
+    @property
+    def session(self):
+        # Load the checkpoint stack only for users who actually use memory.
+        if self._session is None:
+            from agent_session import Session
+            self._session=Session(':memory:' if self.w.testing else None)
+        return self._session
+
     def restore_chat(self):
         if not self.log.toPlainText() and self.remember.isChecked():
             for e in self.session.state().get('turns',[]):
@@ -280,6 +290,15 @@ class Assistant(QWidget):
             if self.w.replan.held:
                 if text.strip(' 。！!') in ('继续','我已处理','复查','验证完成'):self.w.replan.resume()
                 elif text.strip(' 。！!') in ('取消','停止','取消任务'):self.w.replan.cancel()
+                return
+        if role=='user':
+            cmd=text.strip(' 。！!')
+            if self.desktop.busy and cmd in ('停止','取消','打断','暂停','取消任务','接管'):
+                self.desktop.cancel()
+                return
+            local=self.desktop.route(text,spoken=True)
+            if local is not None and not self.w.replan.held:
+                self.desktop.command(local, spoken=True)
                 return
         self.note(role,text)
         if role=='user' and (self.manual.mode() or text.strip(' 。') in ('开启方向控制','关闭方向控制')):
@@ -319,6 +338,15 @@ class Assistant(QWidget):
             if cmd.startswith('打开链接') or not cmd.startswith(('打开','访问','搜索','用 Chrome','用 Edge','新建标签页','新标签页','关闭标签页')):
                 rp.display(rp.held);return self.say('当前页面受限，请先在原页面处理，或明确打开其他网页。',speak=False)
         if rp.plan or self.nav_pending:rp.cancel()
+        local=self.desktop.route(t)
+        if local is not None:
+            if self.v.voice.request or self.w.busy or self.manual.busy or self.player.active:
+                return self.say('请先停止当前操作。',speak=False)
+            from desktop.wps_intent import Plan
+            from desktop.features import Request
+            if isinstance(local,(Plan,Request)):
+                self.say(t if len(t)<=120 else t[:120]+'…',True)
+            return self.desktop.command(local)
         manual=self.manual.handle(t,'text')
         if manual:
             if self.tts:self.tts.stop()

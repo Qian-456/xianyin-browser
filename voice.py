@@ -129,6 +129,8 @@ class Voice(QObject):
                 self.clear();self.deliver(cid,d)
             observe(self.w,report)
     def tool(self,cid,name,t):
+        if getattr(getattr(getattr(self.w,'assistant',None),'desktop',None),'busy',False):
+            return self.deliver(cid,dict(status='busy'))
         sources=getattr(self.cloud,'sources',None)
         if sources and sources.blocked and (sources.handoff or sources.view is not self.w.web
                 or name not in ('local_calc','browser_inspect')):
