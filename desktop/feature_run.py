@@ -180,7 +180,7 @@ def component(req,stop,session=None):
 def describe(req,result):
     code,*values = result
     if code=='interfaces':
-        return f'{req.app} · 候选接口 · {values[0]}\n协议 {values[1]} 个，文件关联 {values[2]} 个。尚需逐项验证。'
+        return f'{req.app} · 候选接口 · {values[0]}\n协议 {values[1]} 个，文件关联 {values[2]} 个。尚需逐项验证。\n窗口操作 · {values[3]}'
     if code=='version':
         return f'{req.app} · 启动程序版本 {values[0]}'
     if code=='listed':

@@ -91,3 +91,22 @@ class Interfaces(unittest.TestCase):
                 self.assertEqual(group.Count,2)
         finally:
             session.close()
+
+    def test_window_capabilities_require_real_style(self):
+        from desktop import platform_actions as pa
+        with patch.object(pa.native.u,'IsWindowEnabled',return_value=True), \
+             patch.object(pa.native.u,'IsWindowVisible',return_value=True), \
+             patch.object(pa.native.u,'GetWindowLongW',return_value=0x20000):
+            self.assertEqual(pa.supported(1),('最小化',))
+            self.assertEqual(pa.supported(None),())
+
+    def test_layer_released_on_failure(self):
+        from desktop import platform_actions as pa
+        with patch.object(pa.native,'pid',return_value=1), \
+             patch.object(pa.native.u,'IsWindowEnabled',return_value=True), \
+             patch.object(pa.native.u,'GetWindowLongW',return_value=0), \
+             patch.object(pa.native.u,'SetWindowPos',return_value=1) as place:
+            with self.assertRaises(ValueError):
+                with pa.front_layer((3,1)):
+                    raise ValueError('cancel')
+            self.assertEqual([c.args[1] for c in place.call_args_list],[-1,-2])

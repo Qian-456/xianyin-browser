@@ -215,4 +215,8 @@ def query(req):
         with costs.step('version_resource'):
             return ['version',version(m.executable)]
     names = [item.name for item in m.actions if item.backend!='metadata']
-    return ['interfaces','、'.join(names) or '未发现业务命令',len(m.protocols),len(m.extensions)]
+    from .feature_run import switch_target
+    from .platform_actions import supported
+    available = supported(switch_target(req.app)[0])
+    return ['interfaces','、'.join(names) or '未发现业务命令',len(m.protocols),len(m.extensions),
+            '、'.join(available) or '无可核实窗口操作']

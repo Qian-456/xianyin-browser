@@ -9,7 +9,7 @@ from desktop import native,costs
 import os
 from desktop.features import parse
 from desktop.feature_run import perform,select_window,windows
-from contextlib import contextmanager
+from contextlib import contextmanager,ExitStack
 import tempfile
 from uuid import uuid4
 from desktop.feature_run import prepare
@@ -111,7 +111,17 @@ def run_app(app,tasks,opt,folder,version):
             return [prepare(app,link,lambda:False)]
         measure(Request(app,'准备'),'prepare',ready)
     minimized = [(h,pid) for h,pid in windows(app) if native.u.IsIconic(h)]
+    stack = ExitStack()
     try:
+        if opt.front:
+            from desktop.feature_run import switch_target
+            from desktop.platform_actions import front_layer
+            target = switch_target(app)
+            if not target[0] and target[1]>1:
+                # The fixture may present the topmost existing window. Never write into it.
+                target = next(iter(windows(app)),(None,0))
+            measure(Request(app,'前台准备'),'fixture',
+                    lambda:['raised' if stack.enter_context(front_layer(target)) else 'unchanged'])
         found = []
         for template in tasks:
             start = time.perf_counter()
@@ -151,7 +161,16 @@ def run_app(app,tasks,opt,folder,version):
                 for key in extra:
                     req = Request(app,'找到',key)
                     measure(req,'extra_repeat',lambda:perform(req,lambda:False))
+        if opt.window_actions:
+            from desktop.platform_actions import cycle,supported
+            target = select_window(app)
+            record['window_actions'] = supported(target[0])
+            for action in record['window_actions']:
+                for phase in ('window_first','window_repeat'):
+                    measure(Request(app,action+'往返'),phase,lambda:cycle(target,action))
     finally:
+        if opt.front:
+            measure(Request(app,'恢复层级'),'fixture',lambda:[stack.close() or 'released'])
         for h,pid in minimized:
             if native.pid(h)==pid and not native.u.IsIconic(h):
                 native.u.ShowWindowAsync(h,7)
@@ -171,6 +190,8 @@ def main():
     parser.add_argument('--verify-handoff',action='store_true')
     parser.add_argument('--local-ocr',action='store_true')
     parser.add_argument('--repeat-all',action='store_true')
+    parser.add_argument('--front',action='store_true')
+    parser.add_argument('--window-actions',action='store_true')
     opt = parser.parse_args()
     if opt.repeat_all:
         opt.repeat = opt.catalog = True

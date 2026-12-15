@@ -66,13 +66,42 @@ def await_window(app,prior,match,timeout=12):
     return None
 
 
+def find_sample(app,token):
+    # Search the accessibility tree for this run's nonce only. Never read document text.
+    from pywinauto.uia_defines import IUIA
+    from pywinauto.uia_element_info import UIAElementInfo
+    from desktop.platform_actions import front_layer
+    api = IUIA()
+    cond = api.iuia.CreatePropertyCondition(30005,token)
+    with costs.step('verify_sample_marker'):
+        for h,pid in windows(app):
+            with front_layer((h,pid)):
+                if not exposed(h):
+                    continue
+                root = UIAElementInfo(h).element
+                hit = root.FindFirst(4,cond)
+                if hit and not hit.CurrentIsOffscreen and native.pid(h)==pid:
+                    costs.current.get().row['window_evidence'] = 'visible_marker'
+                    return h,pid
+    return None
+
+
 def file_case(app,ext,folder):
     with costs.step('fixture',tool=False):
         path = fixture(folder,ext)
     # A fresh marker can be observed in a tab on a reused HWND.
     prior = set(windows(app))
     direct.launch_file(app,path)
-    target = await_window(app,set(),lambda title:path.stem in title)
+    target = await_window(app,set(),lambda title:path.stem in title,timeout=5)
+    if not target:
+        from desktop.platform_actions import front_layer
+        for candidate in windows(app):
+            if path.stem in native.title(candidate[0]):
+                with front_layer(candidate):
+                    target = await_window(app,set(),lambda title:path.stem in title,timeout=3)
+                break
+    if not target:
+        target = find_sample(app,path.stem)
     if target and target not in prior and ext in ('.ods','.odt','.zip') and app in ('LibreOffice','360压缩'):
         h,pid = target
         title = native.title(h)
@@ -81,21 +110,50 @@ def file_case(app,ext,folder):
     return bool(target)
 
 
+def profile_pid(pid,profile):
+    from win32com.client import GetObject
+    with interfaces.apartment():
+        return any('-env:UserInstallation='+profile.as_uri() in (proc.CommandLine or '')
+                   for proc in GetObject('winmgmts:').ExecQuery(
+                       'SELECT CommandLine FROM Win32_Process WHERE ProcessId='+str(pid)))
+
+
 def blank_case(app,kind,folder):
     prior = set(windows(app))
     profile = folder/'lo-window'
-    direct.new_office(app,kind,profile)
     marker = interfaces.OFFICE_FLAGS[kind]
-    target = await_window(app,prior,lambda s:'libreoffice' in s.lower() and marker in s.lower())
-    if target:
-        # Only request a normal close of the newly created, still blank test window.
-        h,pid = target
-        from win32com.client import GetObject
-        own = any(profile.as_uri() in (proc.CommandLine or '') for proc in
-                  GetObject('winmgmts:').ExecQuery('SELECT CommandLine FROM Win32_Process WHERE ProcessId='+str(pid)))
-        if own and native.pid(h)==pid and marker in native.title(h).lower() and not native.title(h).startswith('*'):
-            native.u.PostMessageW(h,16,0,0)
-    return bool(target)
+    direct.new_office(app,kind,profile)
+    target = None
+    deadline = time.monotonic()+20
+    try:
+        with costs.step('verify_blank'):
+            while time.monotonic()<deadline:
+                for h,pid in windows(app):
+                    if (h,pid) in prior or marker not in native.title(h).lower():
+                        continue
+                    if not target and profile_pid(pid,profile):
+                        target = h,pid
+                    if (h,pid)!=target:
+                        continue
+                    dialogs = [child for child in native.windows() if native.pid(child)==pid
+                               and native.u.GetWindow(child,4)==h and native.cls(child)=='SALSUBFRAME']
+                    if dialogs:
+                        # Dismiss only the startup chooser in this run's isolated profile.
+                        if not costs.current.get().row.get('fixture_dialog'):
+                            costs.current.get().row['fixture_dialog'] = True
+                            for child in dialogs:
+                                native.u.PostMessageW(child,16,0,0)
+                        continue
+                    if native.pid(h)==pid and (exposed(h) or top_visible(h)):
+                        costs.current.get().row['window_evidence'] = 'center' if exposed(h) else 'title_strip'
+                        return True
+                time.sleep(.12)
+        return False
+    finally:
+        if target:
+            h,pid = target
+            if native.pid(h)==pid and marker in native.title(h).lower() and not native.title(h).startswith('*'):
+                native.u.PostMessageW(h,16,0,0)
 
 
 def com_case(kind,office_session):
