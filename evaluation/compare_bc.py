@@ -81,6 +81,10 @@ class Tree:
 
 def lightweight(tools,trace,first,root):
     from focus import focus
+    if os.getenv('XY_RESEARCH_MODE')=='evidence':
+        from evidence_loop import research
+        trace.data['mode']='evidence'
+        return research(tools,trace,first,root)
     return focus(tools,trace,Tree(),root,PLAN.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
 
 def batch_baseline(tools,trace,first):

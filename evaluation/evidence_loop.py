@@ -1,0 +1,133 @@
+"""Opt-in B experiment. Keep the source text locally, expose short evidence windows."""
+import re
+from compact_loop import terms, query_key, page_key
+from capabilities import normalize, describe
+from specialists import check_answer
+from research_tools import HELP, LOOKUP
+
+PLAN="""Return JSON. First turn only: plan 1-5 evidence needs in dependency order, numbered from 1.
+{"needs":[{"name":"specific fact","after":[]}],"quotes":[{"id":1,"source":"S2","quote":"exact excerpt"}],"ops":[{"kind":"read","value":"1"}],"finish":false}
+after lists earlier IDs required for this fact. Resolve the most distinctive clue first. Dates of reports may differ from event dates.
+Record exact short supporting text for any needs, never use a URL alone as proof. Collect inputs, leave arithmetic to final synthesis.
+Use one operation for the next gap. If blocked use another clue or defer with "defer":true. Finish once evidence suffices."""
+FINAL="""Answer from read evidence only. Return JSON {"answer":"","support":["S2"],"work":"","missing":[]}.
+For a single requested value use only the value in answer, no units or commentary unless requested. Put reasoning, lists, units and checks in work.
+Compute in requested units before rounding. For rankings compare actual rows and list common entries in work.
+For open requests provide a complete answer with observed links. If unsupported, leave answer empty and list gaps."""
+
+def setup(items):
+    nodes={}
+    for item in items or []:
+        if not isinstance(item,dict) or not str(item.get('name') or '').strip():continue
+        name=str(item['name'])[:140]
+        if any(x['name']==name for x in nodes.values()):continue
+        deps=[j for j in (item.get('after') or []) if type(j) is int and j in nodes] if isinstance(item.get('after'),list) else []
+        nodes[len(nodes)+1]=dict(name=name,after=deps)
+    return nodes
+
+def ready(nodes,skip):
+    return [i for i,x in nodes.items() if i not in skip and not x.get('quote')
+            and all(nodes[j].get('quote') for j in x['after'])]
+
+def record(nodes,items,pages):
+    for item in items or []:
+        if not isinstance(item,dict):continue
+        i,s,q=item.get('id'),item.get('source'),item.get('quote')
+        if type(i)!=int or i not in nodes or not isinstance(s,str) or s not in pages:continue
+        if not isinstance(q,str) or not 3<=len(q.strip())<=400:continue
+        if q.strip() in pages[s][1] and not nodes[i].get('quote'):
+            nodes[i].update(source=s,quote=q.strip())
+
+def excerpts(pages,topic,limit=5700):
+    words=terms(topic)
+    parts=[]
+    for s,(url,body) in pages.items():
+        for k in range(0,len(body),350):
+            chunk=body[k:k+380]
+            score=len(words & terms(chunk)) + (k==0)
+            parts.append((score,s,k,chunk))
+    out={}
+    for score,s,k,chunk in sorted(parts,key=lambda x:-x[0]):
+        if limit<=0:break
+        if not score and s in out:continue
+        chunks=out.setdefault(s,[])
+        if len(chunks)>=5:continue
+        chunks.append((k,chunk[:limit]))
+        limit-=len(chunk)
+    return {s:[pages[s][0],' … '.join(t for _,t in sorted(xs))] for s,xs in out.items()}
+
+def repeated(tools,kind,value):
+    if kind=='read':
+        return int(value) not in tools.links or ('read',page_key(tools.links[int(value)][0])) in tools.seen
+    if kind=='search' and tools.search_run>=2:return True
+    return (kind,query_key(value)) in tools.seen
+
+def research(tools,trace,first,root):
+    from focus import CATALOG, MAP, focus
+    if re.search(CATALOG+'|'+MAP,tools.goal,re.I):
+        from compare_bc import Tree, PLAN as original, synthesize
+        trace.data['route']='existing_specialist'
+        return focus(tools,trace,Tree(),root,original.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
+    nodes={};skip=set();tries={};last=first;stale=0
+    trace.data['route']='evidence'
+    while not tools.stop:
+        available=ready(nodes,skip)
+        if nodes and not available:break
+        current=available[0] if available else None
+        state=dict(task=tools.goal,needs=nodes,active=current,last=last,history=tools.recent[-4:])
+        if current and tools.pages:
+            state['memory']=excerpts(tools.pages,nodes[current]['name'],480)
+        delta=trace.ask(PLAN+' '+HELP+' '+LOOKUP,state)
+        if not nodes:
+            nodes=setup(delta.get('needs')) or {1:dict(name=tools.goal[:140],after=[])}
+            trace.data['tree']=nodes
+        record(nodes,delta.get('quotes'),tools.pages)
+        if delta.get('finish'):break
+        if current and delta.get('defer'):skip.add(current)
+        queue=ready(nodes,skip)
+        if not queue:break
+        active=queue[0]
+        trace.data.setdefault('focus',[]).append(active)
+        if delta.get('defer'):continue
+        ops=delta.get('ops') or []
+        if not isinstance(ops,list) or not ops or not isinstance(ops[0],dict):
+            if current==active:skip.add(active)
+            continue
+        try:
+            kind,value=normalize(ops[0],tools.goal)
+            if kind not in ('read','search','find','links'):raise ValueError()
+        except ValueError:
+            skip.add(active);continue
+        if repeated(tools,kind,value):
+            choices=tools.menu(tools.links,nodes[active]['name'])
+            trace.data.setdefault('replans',[]).append([active,kind,value])
+            if not choices or stale:
+                skip.add(active);stale=0
+                last={'switch':'try a different independent clue'}
+                continue
+            last={'switch':'already tried or unavailable, read a relevant unused link','links':choices}
+            stale+=1
+            continue
+        stale=0
+        result=tools.execute(kind,value)
+        last=dict(result)
+        if kind=='read' and result.get('id') in tools.pages:
+            s=result['id']
+            last['excerpt']=excerpts({s:tools.pages[s]},nodes[active]['name']+' '+tools.goal,940)[s][1]
+            last['links']=last.get('links',[])[:3]
+        if result.get('status') in ('empty','denied','challenge','restricted','unknown_id'):
+            last['alternatives']=tools.menu(tools.links,nodes[active]['name'])[:3]
+        tries[active]=tries.get(active,0)+1
+        if tries[active]>=5:skip.add(active)
+    trace.data['deferred']=sorted(skip)
+    if not tools.pages:return dict(answer='',status='no_evidence',missing=list(nodes))
+    sources=excerpts(tools.pages,tools.goal+' '+' '.join(x['name'] for x in nodes.values()))
+    result=trace.ask(FINAL,dict(task=tools.goal,needs=nodes,sources=sources))
+    refs=result.get('support')
+    known=set(sources)|{x['source'] for x in nodes.values() if 'source' in x}
+    if not isinstance(refs,list) or not refs or not all(isinstance(s,str) and s in known for s in refs):
+        result['unsupported_answer']=result.get('answer')
+        result['answer']=''
+    result['answer']=str(result.get('answer') if result.get('answer') is not None else '').strip()
+    result['status']='partial' if result.get('missing') else 'candidate'
+    return check_answer(result,tools)
