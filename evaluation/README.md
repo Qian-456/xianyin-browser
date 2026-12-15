@@ -52,3 +52,9 @@ B 的 InteractionTests 入口仅接受指定模拟域的单条挑战页地址。
 每题记录从启动 Realtime 到产生结果的时间，含网络与执行，排除窗口初始化、导入和退出。每次 Plus 返回后及每次工具动作后写入 DATA/private-xy-TAG-组别，保存模型输入输出、usage、观测正文和链接。未完成记录只统计已落盘请求。工具重复请求不会重新导航。局部停滞检测依据新来源、任务关键词覆盖以及 B 新完成字段，可能误停。没有整题时限。诊断时若使用不同浏览器或配置，不将其视为同条件架构比较。
 
 离线运行 `python evaluation/test_bc.py` 和 `python evaluation/test_compact.py`。使用 `python evaluation/review_bc.py DATA` 查看本次两题，附加 --stats 输出用量。原始回放仅供本机查看，禁止提交。审核时核对答案是否覆盖所有要求、引用实际出现且能支持结论。
+
+## BU V1 开发集只读检索渠道对照
+
+仅在 compare_bc.py 的 B 组、XY_RESEARCH_MODE=leads 下使用 XY_BU_SEARCH=qwen 或 dual。未设置时沿用 bing。每次合规搜索使用原始关键词，qwen 只向北京百炼原生接口请求 qwen-plus turbo 的 HTTPS 来源，dual 同时发起 Bing 和千问，等两路结束后交错合并，沿用原有去重、排序和真实页面阅读。来源数量和网页正文分开统计，模型生成内容不作证据。需要已授权的 DASHSCOPE_API_KEY，涉及额外模型与搜索工具费用。此开关不改变桌面通话。
+
+离线执行 python evaluation/search_metrics.py DATA POSITIONS OLD NEW DUAL。POSITIONS 使用逗号分隔的 5 至 10 个不同开发序号，标签分别指向已完成的同题 B 组运行。统计用量顺序为 Realtime 输入、输出、Plus 输入、输出、其中缓存。包含原生搜索请求。模型沿用 sample_metrics.py 的单价假设，另按每次 turbo 0.003 元计费，不抵扣免费额度。missing_usage 非零时金额只覆盖已返回用量。
