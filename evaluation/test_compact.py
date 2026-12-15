@@ -10,7 +10,7 @@ def checks():
     else:raise AssertionError('billing rejection not caught')
     service_blocked.clear()
     clock=[0]
-    c=Compact('Compare public prices',lambda:clock[0])
+    c=Compact('Compare public prices',lambda:clock[0],seconds=110)
     seen=[]
     def execute(kind,arg):
         seen.append(kind)
@@ -24,6 +24,12 @@ def checks():
     assert c.run(execute,fake)['status']=='candidate'
     assert seen==['search','read'] and c.stop=='reserve' and c.events[-1]['stage']=='answer'
     assert c.events[1]['input']['remaining']==['verify prices']
+    c=Compact('Compare public prices',lambda:clock[0])
+    def slow(prompt,state,timeout):
+        clock[0]+=200
+        if state.get('evidence') and prompt!=FINAL:return {'action':'finish'},{}
+        return fake(prompt,state,timeout)
+    assert c.run(execute,slow)['status']=='candidate' and c.stop=='finish'
     c=Compact('test')
     assert c.run(lambda *_:(u,'challenge','private',[]),fake,first=u)=={'status':'user_required'}
     assert not c.events
@@ -31,6 +37,33 @@ def checks():
     c.note('search',u,'loaded','',[(u,'abc')])
     c.note('search',u,'loaded','',[(u,'abc')]);c.snapshot()
     assert c.choose({'action':'search','query':'new'})==('read',u)
+    c.note('read',u,'loaded','price and additional details on public page',[(u+'/next','next')])
+    c.snapshot()
+    c.queries.add('new')
+    assert c.choose({'action':'search','query':'new'})==('finish',None)
+    assert c.stop=='stalled'
+    c=Compact('public research')
+    c.flexible=True
+    c.note('read',u,'denied','',[])
+    other='https://other.example.net'
+    c.note('search',other,'loaded','',[(u,'blocked'),(other,'new')])
+    assert not c.stop and c.snapshot()['candidates']==[[0,'other.example.net','new']]
+    c.note('read',other,'loaded','routine evidence text '*5,[])
+    c.note('read',u,'login','',[])
+    assert c.stop=='user_required'
+    assert c.run(execute,fake)['status']=='candidate' and len(c.events)==1
+    c=Compact('retry')
+    def flaky(prompt,state,timeout):
+        if not c.events:raise TimeoutError()
+        return {'action':'finish'},{}
+    assert c.run(execute,flaky)['status']=='no_evidence'
+    assert [e['stage'] for e in c.events]==['network','plan']
+    c=Compact('offer price')
+    c.todo=['find price']
+    for i in range(4):
+        c.note('read',u+str(i),'loaded','irrelevant navigation text for other pages '+str(i),[])
+    assert c.choose({'action':'search','query':'another','todo':c.todo})==('finish',None)
+    assert c.stop=='stalled'
     c=Compact('test')
     c.note('read',u,'loaded','routine evidence text '*50,[])
     assert c.run(execute,lambda *_:({'action':'finish','answer':'bad','support':[2]},{}))['status']=='insufficient'
