@@ -104,6 +104,9 @@ def direct_page(req):
 def perform(req,stop):
     if stop():
         return ['stopped']
+    if req.action=='查询':
+        from .interfaces import query
+        return query(req)
     if req.action=='组件':
         return component(req,stop)
     if direct_page(req):
@@ -193,6 +196,10 @@ def component(req,stop):
 
 def describe(req,result):
     code,*values = result
+    if code=='interfaces':
+        return f'{req.app} · 候选接口 · {values[0]}\n协议 {values[1]} 个，文件关联 {values[2]} 个。尚需逐项验证。'
+    if code=='version':
+        return f'{req.app} · 启动程序版本 {values[0]}'
     if code=='listed':
         return f'{req.app} · 当前可见入口\n'+'、'.join(values)
     msg = {

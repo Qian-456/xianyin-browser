@@ -1,0 +1,214 @@
+"""Windows live probes on synthetic inputs. No external services or personal documents."""
+import argparse
+from dataclasses import asdict
+from pathlib import Path
+import json
+import os
+import subprocess
+import time
+from uuid import uuid4
+from zipfile import ZipFile
+
+from desktop import native,costs,office
+from desktop import direct,interfaces
+from desktop.feature_run import windows,exposed
+from desktop.features import Request
+
+
+def fixture(folder,suffix):
+    token = 'xy'+uuid4().hex[:12]
+    path = folder/(token+suffix)
+    if suffix in ('.odt','.ods'):
+        office.create_sample(path)
+    elif suffix=='.html':
+        path.write_text('<!doctype html><title>'+token+'</title><h1>'+token+'</h1>','utf8')
+    elif suffix=='.zip':
+        with ZipFile(path,'x') as z:
+            z.writestr(token+'.txt',token)
+    elif suffix=='.md':
+        path.write_text('# '+token,'utf8')
+    else:
+        raise ValueError('no fixture')
+    return path
+
+
+def await_window(app,prior,match,timeout=12):
+    with costs.step('verify_window'):
+        until = time.monotonic()+timeout
+        while time.monotonic()<until:
+            for target in windows(app):
+                h,pid = target
+                if target not in prior and exposed(h) and native.pid(h)==pid and match(native.title(h)):
+                    return target
+            time.sleep(.08)
+    return None
+
+
+def file_case(app,ext,folder):
+    with costs.step('fixture',tool=False):
+        path = fixture(folder,ext)
+    # A fresh marker can be observed in a tab on a reused HWND.
+    direct.launch_file(app,path)
+    return bool(await_window(app,set(),lambda title:path.stem in title))
+
+
+def blank_case(app,kind,folder):
+    prior = set(windows(app))
+    profile = folder/'lo-window'
+    direct.new_office(app,kind,profile)
+    marker = interfaces.OFFICE_FLAGS[kind]
+    target = await_window(app,prior,lambda s:'libreoffice' in s.lower() and marker in s.lower())
+    if target:
+        # Only request a normal close of the newly created, still blank test window.
+        h,pid = target
+        from win32com.client import GetObject
+        own = any(profile.as_uri() in (proc.CommandLine or '') for proc in
+                  GetObject('winmgmts:').ExecQuery('SELECT CommandLine FROM Win32_Process WHERE ProcessId='+str(pid)))
+        if own and native.pid(h)==pid and marker in native.title(h).lower() and not native.title(h).startswith('*'):
+            native.u.PostMessageW(h,16,0,0)
+    return bool(target)
+
+
+def com_case(kind):
+    with interfaces.apartment():
+        app,doc = direct.create_com(kind)
+        token = 'xy'+uuid4().hex[:12]
+        try:
+            with costs.step('write_and_read'):
+                if kind=='文字':
+                    doc.Range(0,0).InsertAfter(token)
+                    return doc.Content.Text.rstrip('\r\n')==token
+                if kind=='表格':
+                    cell = doc.Worksheets.Item(1).Cells.Item(1,1)
+                    cell.Value = token
+                    return cell.Value==token
+                slide = doc.Slides.Add(1,12)
+                field = slide.Shapes.AddTextbox(1,40,40,300,60).TextFrame.TextRange
+                field.Text = token
+                return field.Text==token
+        finally:
+            with costs.step('close_own_sample'):
+                if kind=='演示':
+                    doc.Saved = True
+                    doc.Close()
+                else:
+                    doc.Close(False)
+
+
+def convert_case(ext,folder):
+    with costs.step('fixture',tool=False):
+        path = fixture(folder,'.ods' if ext=='xlsx' else '.odt')
+    dest = path.with_suffix('.'+ext)
+    if not direct.convert(path,dest):
+        return False
+    if ext=='pdf':
+        return True
+    with ZipFile(dest) as z:
+        return any(b'Blue Harbor' in z.read(name) for name in z.namelist() if name.endswith('.xml'))
+
+
+class Browser:
+    def __init__(self):
+        self.manager = self.browser = None
+
+    def check(self,app,item,folder):
+        exe = direct.require(app,item.name,item.backend).executable
+        if self.browser is None:
+            with costs.step('isolated_browser'):
+                from playwright.sync_api import sync_playwright
+                self.manager = sync_playwright().start()
+                self.browser = self.manager.chromium.launch(executable_path=str(exe),headless=False,
+                    args=['--disable-background-networking','--no-first-run'])
+                self.context = self.browser.new_context(offline=True)
+        if item.backend=='file':
+            path = fixture(folder,'.html')
+            url = path.as_uri()
+        else:
+            url = direct.page_url(app,item.name)
+        with costs.step('open_and_verify'):
+            page = self.context.new_page()
+            try:
+                page.goto(url,wait_until='domcontentloaded',timeout=8000)
+                if item.backend=='file':
+                    return page.url==url and page.title()==path.stem
+                return page.url.rstrip('/')==url.rstrip('/') and bool(page.title())
+            finally:
+                page.close()
+
+    def close(self):
+        if self.browser:
+            self.browser.close()
+        if self.manager:
+            self.manager.stop()
+
+
+def run_item(m,item,folder,browser):
+    key = item.name
+    if item.backend=='metadata':
+        return bool(interfaces.query(Request(m.app,'查询','版本'))[1])
+    if item.backend=='com':
+        return com_case(key[2:])
+    if item.backend=='convert':
+        return convert_case(key[2:],folder)
+    if item.backend=='cli':
+        return blank_case(m.app,key[2:],folder)
+    if item.backend=='page' or (item.backend=='file' and m.get('设置') and m.get('设置').backend=='page'):
+        return browser.check(m.app,item,folder)
+    if item.backend=='file':
+        return file_case(m.app,key[2:],folder)
+    raise ValueError('unknown backend')
+
+
+def run_app(app,folder,version,live):
+    summary = dict(app=app,version=version,operations=[])
+    def measure(name,backend,iteration,fn):
+        op = costs.Operation(folder/'operations.jsonl',app,'接口',name,group='train',version=version)
+        op.row.update(phase='first' if not iteration else 'repeat',backend=backend,iteration=iteration)
+        value = None
+        try:
+            with op.bind():
+                value = fn()
+            result = 'verified' if value else 'unverified'
+        except Exception as exc:
+            result = 'error'
+            op.row['error_type'] = type(exc).__name__
+        if not op.finish(result):
+            raise RuntimeError('log unavailable')
+        row = {key:op.row[key] for key in ('id','feature','backend','phase','elapsed_ms','result')}
+        summary['operations'].append(row)
+        print(app,name,iteration,result,round(row['elapsed_ms']),op.row.get('error_type',''),flush=True)
+        return value
+    m = None
+    for i in (0,1):
+        m = measure('能力发现','catalog',i,lambda:interfaces.discover(app))
+    if m:
+        summary.update(associations=list(m.extensions),protocols=list(m.protocols),issues=list(m.issues),
+                       actions=[asdict(x) for x in m.actions])
+        browser = Browser()
+        try:
+            for item in m.actions:
+                if live or item.access=='read':
+                    for i in (0,1):
+                        measure(item.name,item.backend,i,lambda:run_item(m,item,folder,browser))
+        finally:
+            browser.close()
+    (folder/(app+'.json')).write_text(json.dumps(summary,ensure_ascii=False,indent=2),'utf8')
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('--live',action='store_true',help='Also open synthetic samples and create blank documents')
+    opt = p.parse_args()
+    root = Path(__file__).parent
+    split = json.loads((root/'basic_split.json').read_text('utf-8-sig'))
+    version = subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip()
+    folder = Path(os.environ['LOCALAPPDATA'])/'XYBasicTrial'/'interfaces'/(
+        time.strftime('%Y%m%d-%H%M%S')+'-'+version[:8]+'-'+uuid4().hex[:6])
+    folder.mkdir(parents=True)
+    print('trial',folder.name,flush=True)
+    for app in split['train']:
+        run_app(app,folder,version,opt.live)
+
+
+if __name__=='__main__':
+    main()

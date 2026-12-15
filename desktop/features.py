@@ -102,6 +102,8 @@ def parse(text,context=None):
         return Request(app,WINDOWS[op])
     if not rest or not op and not match:
         return None
+    if op in ('查看','列出','查找') and rest in ('接口','可用接口','直接接口','版本'):
+        return Request(app,'查询','版本' if rest=='版本' else '接口')
     feature = KEYS.get(rest)
     if not feature:
         return None
