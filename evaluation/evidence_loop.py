@@ -93,7 +93,8 @@ def repeated(tools,kind,value):
     if kind=='search' and tools.search_run>=2:return True
     return (kind,query_key(value)) in tools.seen
 
-def research(tools,trace,first,root,ranked=False):
+def research(tools,trace,first,root,ranked=False,directed=False):
+    from requested_source import requested,choose,evidence,verify
     from source_choices import pool
     from focus import CATALOG, MAP, focus
     if re.search(CATALOG+'|'+MAP,tools.goal,re.I):
@@ -101,12 +102,24 @@ def research(tools,trace,first,root,ranked=False):
         trace.data['route']='existing_specialist'
         return focus(tools,trace,Tree(),root,original.replace('Execute independent operations in one batch.',''),HELP+' '+LOOKUP,synthesize)
     nodes={};skip=set();tries={};last=first;stale=0
+    spec=requested(tools.goal) if directed else None
+    if spec:trace.data['requested_source']=vars(spec)
+    selected=False
     trace.data['route']='ranked' if ranked else 'evidence'
     while not tools.stop:
+        if spec and not selected:
+            candidate=choose(spec,tools)
+            if candidate:
+                selected=True
+                trace.data['preferred_link']=candidate
+                last=tools.execute('read',str(candidate))
+                if tools.stop:break
         available=ready(nodes,skip)
         if nodes and not available:break
         current=available[0] if available else None
         state=dict(task=tools.goal,needs=nodes,active=current,last=last,history=tools.recent[-4:])
+        if spec and not spec.named and not any(spec.matches(u) for u,_ in tools.pages.values()):
+            state['required_host']=spec.site
         if ranked:
             choices=pool(tools,nodes[current]['name'] if current else tools.goal)
             trace.data.setdefault('choice_ids',[]).append([v[0] for v in choices])
@@ -164,7 +177,18 @@ def research(tools,trace,first,root,ranked=False):
     trace.data['deferred']=sorted(skip)
     if not tools.pages:return dict(answer='',status='no_evidence',missing=list(nodes))
     sources=excerpts(tools.pages,tools.goal+' '+' '.join(x['name'] for x in nodes.values()))
-    result=trace.ask(FINAL,dict(task=tools.goal,needs=nodes,sources=sources))
+    packet=dict(task=tools.goal,needs=nodes,sources=sources)
+    prompt=FINAL
+    if spec:
+        required=evidence(spec,tools.pages,tools.goal)
+        trace.data['matched_sources']=list(required)
+        if not required:return dict(answer='',status='insufficient',missing=['requested source not read'])
+        for sid,(url,snippets) in required.items():
+            excerpt=sources.get(sid,[url,''])[1]
+            sources[sid]=[url,snippets+' … '+excerpt if snippets and snippets not in excerpt else excerpt]
+        packet['required_source_ids']=list(required)
+        prompt+=' Include a required source ID in support. Add source_quote with an exact short contiguous quote containing the numeric input from that source. Do not use prior knowledge for missing facts.'
+    result=trace.ask(prompt,packet)
     refs=result.get('support')
     known=set(sources)|{x['source'] for x in nodes.values() if 'source' in x}
     if not isinstance(refs,list) or not refs or not all(isinstance(s,str) and s in known for s in refs):
@@ -174,4 +198,5 @@ def research(tools,trace,first,root,ranked=False):
     result['status']='partial' if result.get('missing') else 'candidate'
     from quantity_checks import checked
     result=checked(tools.goal,result,sources)
+    if spec:result=verify(result,required,sources)
     return check_answer(result,tools)
