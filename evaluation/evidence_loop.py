@@ -26,9 +26,26 @@ def setup(items):
         if not isinstance(item,dict) or not str(item.get('name') or '').strip():continue
         name=str(item['name'])[:140]
         if any(x['name']==name for x in nodes.values()):continue
-        deps=[j for j in (item.get('after') or []) if type(j) is int and j in nodes] if isinstance(item.get('after'),list) else []
+        deps=[]
+        if isinstance(item.get('after'),list):
+            for ref in item['after']:
+                key=next((k for k,v in nodes.items() if str(k)==str(ref) or v['name']==ref),None)
+                if key and key not in deps:deps.append(key)
         nodes[len(nodes)+1]=dict(name=name,after=deps)
     return nodes
+
+def actions(delta,initial):
+    """Extract only candidates. normalize() and the research allowlist still apply."""
+    choices=[delta]
+    if isinstance(delta.get('ops'),list):choices.extend(delta['ops'])
+    if initial and isinstance(delta.get('needs'),list):choices.extend(delta['needs'][:1])
+    for obj in choices:
+        if not isinstance(obj,dict):continue
+        op=obj.get('operation')
+        if isinstance(op,dict):obj=op
+        if isinstance(op,str) and not obj.get('kind'):obj=dict(obj,kind=op)
+        if any(obj.get(k) for k in ('kind','tool','action')):return [obj]
+    return []
 
 def ready(nodes,skip):
     return [i for i,x in nodes.items() if i not in skip and not x.get('quote')
@@ -97,7 +114,7 @@ def research(tools,trace,first,root):
         active=queue[0]
         trace.data.setdefault('focus',[]).append(active)
         if current and delta.get('defer'):continue
-        ops=[delta] if delta.get('kind') else delta.get('ops') or []
+        ops=actions(delta,current is None)
         if not isinstance(ops,list) or not ops or not isinstance(ops[0],dict):
             if current==active:skip.add(active)
             continue

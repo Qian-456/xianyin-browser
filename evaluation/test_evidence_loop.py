@@ -1,12 +1,20 @@
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
-from evidence_loop import research,STEP
+from evidence_loop import research,STEP,actions,normalize
 from evidence_loop import setup, ready, record, excerpts, repeated
 from compact_loop import page_key,query_key
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_compatibility(self):
+        nested=dict(needs=[dict(kind='read',value=7)])
+        for packet in (nested,dict(operation='read',value=7),dict(operation=dict(kind='read',value=7))):
+            self.assertEqual(normalize(actions(packet,True)[0],''),('read','7'))
+        self.assertEqual(actions(nested,False),[])
+        with self.assertRaises(ValueError):normalize(actions(dict(operation='write',value='x'),False)[0],'')
+        self.assertEqual(setup([dict(name='a'),dict(name='b',after=['a'])])[2]['after'],[1])
+
     def test_delta_loop(self):
         tools=SimpleNamespace(goal='Name the inventor',pages={},stop='',recent=[],seen=set(),log={'observations':[]},
                               links={1:('https://example.org','article')},search_run=0)
