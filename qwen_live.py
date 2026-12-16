@@ -17,10 +17,10 @@ def endpoint(workspace):
 def session():
     from local_calc import HELP
     s=base_session()
-    s['instructions']+='没有指定搜索引擎时优先必应，用户明确指定时遵循指定来源。'
+    s['instructions']+='未指定引擎时用“搜索 关键词”让本机选择，不擅加年份。明确指定时遵循来源，Google 用“谷歌 搜索 关键词”。'
     s['instructions']+='活动名词包括黑客松、黑客松比赛（Hackathon）。不要把专名改写成同音字。用户说到一半时等补充，简短收尾不追问。'
     s['instructions']+='用户插话时优先理解最新更正，保留未改动的目标。搜索保留完整专名，换源沿用原关键词。不清楚时只问一次，等待新信息，不重复追问。'
-    s['instructions']+='收到 alternative_available 时，原站已暂停，不得再访问或处理验证。重新判断当前用户目标。仅对不限定来源的公开只读问题，若另一独立来源能等价回答，立即用 browser_open 打开其公开 HTTPS 地址或用“必应 搜索 关键词”“百度 搜索 关键词”换搜索引擎。每次受阻重新判断，不能确定、已无合适来源或涉及账户就请用户接手。'
+    s['instructions']+='收到 alternative_available 时，原站已暂停，不得再访问或处理验证。重新判断当前用户目标。仅对不限定来源的公开只读问题，若另一独立来源能等价回答，立即用 browser_open 打开其公开 HTTPS 地址或用“必应 搜索 关键词”“谷歌 搜索 关键词”“百度 搜索 关键词”换搜索引擎。每次受阻重新判断，不能确定、已无合适来源或涉及账户就请用户接手。'
     s['tools'].append(dict(type='function',function=dict(name='local_calc',description=HELP,
         parameters=dict(type='object',properties=dict(target=dict(type='string')),required=['target']))))
     s['instructions']+='比价、预算筛选、日期计算优先使用 local_calc。not_applied 时按最新控件修正，值被重置时告知用户，不重复写入。加载、点击、提交中都不能证明目标已完成。缺少证据时明确说出未核实项。'

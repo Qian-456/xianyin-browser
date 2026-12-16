@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QEvent,QSettings,QTimer,QProcess,QUrl,QStandardPaths,QLocale
 from PySide6.QtGui import QPainter,QColor,QRadialGradient,QPen
 from PySide6.QtWidgets import (QWidget,QPushButton,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,
- QListWidget,QListWidgetItem,QTextBrowser,QCheckBox,QFrame,QStackedWidget,QButtonGroup)
+ QListWidget,QListWidgetItem,QTextBrowser,QCheckBox,QFrame,QStackedWidget,QButtonGroup,QComboBox)
 from PySide6.QtTextToSpeech import QTextToSpeech
 
 def btn(box,title,fn,style=''):
@@ -157,6 +157,12 @@ class Assistant(QWidget):
         label(box,'选一个语音服务，或直接使用本地工具。')
         box.addSpacing(12);box.addLayout(v.layoutBox.takeAt(0).layout())
         box.addWidget(v)
+        self.engine=QComboBox()
+        self.engine.addItem('默认搜索 · 必应','bing')
+        self.engine.addItem('默认搜索 · Google','google')
+        self.engine.setCurrentIndex(max(0,self.engine.findData(self.s.value('search_engine','bing'))))
+        self.engine.currentIndexChanged.connect(lambda _:self.s.setValue('search_engine',self.engine.currentData()))
+        box.addWidget(self.engine)
         box.addStretch();btn(box,'进入对话',self.enter,'go')
         label(box,'进入后可从左上角菜单更改设置')
         tabs.currentChanged.connect(self.tab)
@@ -421,8 +427,8 @@ class Assistant(QWidget):
             if resolve(t):return self.download(t)
             return self.say('请提供 GitHub 仓库地址、arXiv 编号或 JOSS 论文 DOI。')
         from web_actions import target,read
-        if re.match(r'^(?:请)?(?:帮我)?(?:打开|访问|进入|前往|跳转到|搜索|搜一下|查找|在?(?:百度|必应|boss直聘|github)搜|https://)',t,re.I):
-            u=target(t,self.demo)
+        if re.match(r'^(?:请)?(?:帮我)?(?:打开|访问|进入|前往|跳转到|搜索|搜一下|查找|在?(?:百度|必应|谷歌|google|boss直聘|github)\s*搜|https://)',t,re.I):
+            u=target(t,self.demo,self.engine.currentData())
             from navigation import safe
             if not u:return self.say('请提供完整的 HTTPS 地址，或输入「搜索 关键词」。')
             if u!=self.demo and not safe(u):return self.say('此链接可能触发账户操作，请手动核对。')

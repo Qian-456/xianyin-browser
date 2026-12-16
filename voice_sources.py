@@ -26,13 +26,14 @@ class VoiceSources:
 
     def reset(self):
         self.item = self.view = None
+        self.last_search = None
         self.goal = self.requested = self.query = ''
         self.blocked = set()
         self.remaining = 2
         self.handoff = False
 
     def search_target(self,target):
-        match = re.fullmatch(r'((?:必应|百度)?\s*搜索\s+)(.+)',target.strip())
+        match = re.fullmatch(r'((?:必应|百度|谷歌|(?i:google))?\s*搜索\s+)(.+)',target.strip())
         if not match:
             return target
         from voice_continuation import terms
@@ -77,7 +78,7 @@ class VoiceSources:
             return False
         if PRIVATE.search(unquote(url.toString())) or re.search('账户|支付|购买|注册',target):
             return False
-        return not url.hasQuery() or bool(re.fullmatch(r'(?:必应|百度)\s*搜索\s+[^?&#]+',target))
+        return not url.hasQuery() or bool(re.fullmatch(r'(?:必应|百度|谷歌|(?i:google))\s*搜索\s+[^?&#]+',target))
 
     def open_tab(self, pages):
         self.remaining -= 1

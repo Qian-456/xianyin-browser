@@ -101,7 +101,8 @@ class Voice(QObject):
             return self.go(u)
         if self.w.replan.held:return self.deliver(cid,dict(status='blocked'))
         if t.startswith('打开链接 '):return self.tool(cid,'browser_follow',t[5:])
-        u=target(t,self.w.assistant.demo)
+        engine=getattr(self.w.assistant,'engine',None)
+        u=target(t,self.w.assistant.demo,engine.currentData() if engine else 'bing')
         if not u or (u!=self.w.assistant.demo and not safe(u)):return self.deliver(cid,dict(status='invalid_target'))
         self.begin(cid);self.go(u)
     def begin(self,cid):
@@ -113,11 +114,19 @@ class Voice(QObject):
         if sources:
             from voice_sources import site
             sources.requested=site(u.host())
-            if u.host() in ('www.baidu.com','www.bing.com') and u.hasQuery():
+            if u.host() in ('www.baidu.com','www.bing.com','www.google.com') and u.hasQuery():
                 from PySide6.QtCore import QUrlQuery,QUrl
                 key='wd' if u.host()=='www.baidu.com' else 'q'
                 query=QUrlQuery(u).queryItemValue(key,QUrl.FullyDecoded)
-                if query:
+                if query and u.path()==('/s' if key=='wd' else '/search'):
+                    view=self.w.web
+                    if (getattr(sources,'last_search',None)==(view,self.w.gen,u)
+                            and time.monotonic()<sources.search_until
+                            and view.url()==u and not view.page().isLoading()):
+                        # Same utterance and document. Probe live state again, never replay content.
+                        self.loading=True
+                        return self.loaded(True)
+                    self.pending_search=(view,u)
                     self.w.assistant.say('正在搜索「'+query[:160]+'」',speak=False)
         self.loading=True
         self.w.web.setUrl(u)
@@ -132,7 +141,13 @@ class Voice(QObject):
             if not ok:return self.complete(cid,'failed')
             def report(d):
                 if self.request!=cid:return
-                if d['status']=='loaded':remember_link(self.w,self.route)
+                if d['status']=='loaded':
+                    remember_link(self.w,self.route)
+                    sources=getattr(self.cloud,'sources',None)
+                    pending=getattr(self,'pending_search',None)
+                    if sources and pending and pending==(self.w.web,self.w.web.url()):
+                        sources.last_search=(self.w.web,self.w.gen,pending[1])
+                        sources.search_until=time.monotonic()+12
                 self.w.assistant.note('tool',d.get('game',d['status']))
                 self.clear();self.deliver(cid,d)
             observe(self.w,report)
@@ -295,6 +310,7 @@ class Voice(QObject):
 
     def clear(self):
         self.route=None
+        self.pending_search=None
         self.loading=False;self.body=None;self.timer.stop();self.request=None
         if self.dialog:
             old=self.dialog;self.dialog=None;old.close();old.deleteLater()

@@ -13,6 +13,49 @@ class FeedbackTest(unittest.TestCase):
                            ('必应 搜索 测试','www.bing.com'),('github 搜索 test','github.com')]:
             self.assertEqual(target(words,None).host(),host)
 
+    def test_engine_override(self):
+        for text in ('搜索 C++ & Qt','谷歌搜索 C++ & Qt','Google 搜索 C++ & Qt'):
+            url=target(text,None,'google' if text.startswith('搜索') else 'bing')
+            self.assertEqual(url.toEncoded().data(),b'https://www.google.com/search?q=C%2B%2B%20%26%20Qt')
+        self.assertEqual(target('必应搜索 test',None,'google').host(),'www.bing.com')
+        self.assertEqual(target('搜索 test',None,'unknown').host(),'www.bing.com')
+
+    def test_search_reuse(self):
+        from voice import Voice
+        from voice_sources import VoiceSources
+        v=Mock()
+        v.go=lambda u:Voice.go(v,u)
+        v.loaded=lambda ok:Voice.loaded(v,ok)
+        v.clear=lambda:Voice.clear(v)
+        s=v.cloud.sources=VoiceSources()
+        view=v.w.web
+        v.w.gen=1
+        url=target('谷歌 搜索 sample',None)
+        view.url.return_value=url
+        view.page.return_value.isLoading.return_value=False
+        with patch('navigation.observe',side_effect=lambda w,cb:cb({'status':'loaded'})) as probe,patch('navigation.remember_link'):
+            v.request='first'
+            v.go(url)
+            v.loaded(True)
+            v.request='again'
+            v.go(url)
+            self.assertEqual(probe.call_count,2)
+            view.setUrl.assert_called_once_with(url)
+            v.w.gen+=1
+            v.request='changed'
+            v.go(url)
+            self.assertEqual(view.setUrl.call_count,2)
+            v.loaded(True)
+            s.search_until=0
+            v.request='expired'
+            v.go(url)
+            self.assertEqual(view.setUrl.call_count,3)
+            v.loaded(True)
+            s.reset()
+            v.request='new'
+            v.go(url)
+            self.assertEqual(view.setUrl.call_count,4)
+
     def test_cached_cue(self):
         import wave
         from tempfile import TemporaryDirectory
