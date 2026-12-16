@@ -302,6 +302,8 @@ NATIVE_HINTS=dict(visible='yes / no，默认 no。显示临时副本，勿手动
 
 def describe(path, active, group=False, brief=False):
     hints = HINTS | NATIVE_HINTS if '.native.' in path or path=='office.session' else HINTS
+    if path.startswith('office.ppt.image.') or path=='office.ppt.layout.textbox':
+        hints = dict(HINTS,x='距左侧毫米数',y='距上侧毫米数')
     if path=='web.guide.show':
         hints = dict(HINTS,target='当前扫描返回的有效编号')
     if path=='office.sheet.xlsx.copy-range':

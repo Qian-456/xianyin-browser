@@ -25,7 +25,7 @@ def test_voice_sources():
     def blocked(host,reason):
         q.pending='call'
         view=SimpleNamespace(url=lambda:QUrl('https://'+host+'/article'))
-        w=SimpleNamespace(web=view)
+        w=SimpleNamespace(web=view,replan=SimpleNamespace(review_view=None))
         Voice.deliver(SimpleNamespace(cloud=q,w=w),'call',dict(status='waiting_for_user',reason=reason))
         return q.answer.call_args.args[1]['status']
 

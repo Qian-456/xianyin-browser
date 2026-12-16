@@ -1,5 +1,7 @@
 # 弦音 XianYin · Windows 实时语音操作助手
 
+[融合版实测结果与限制](docs/unified-results.md) · [统一命令目录](CLI_CATALOG.md) · 启动 desktop.cmd 后按 Ctrl+Shift+K 查找与执行。
+
 **你说步骤，弦音动手。** 第一阶段的目标很具体。你说清第一步，电脑就尽快开始操作。你可以中途改口，助手要停下旧动作，按新的要求继续。
 [原生办公 CLI](OFFICE_NATIVE.md) 在 Windows 上通过 Microsoft Office、WPS 或 LibreOffice 读写 XLSX、PPTX 副本。使用 `.\xy.cmd office sheet native list` 或 `.\xy.cmd office ppt native list` 查看操作。该入口独立于语音工具注册。
 
