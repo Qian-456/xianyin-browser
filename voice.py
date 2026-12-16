@@ -236,14 +236,14 @@ class Voice(QObject):
         if self.w.busy or self.body is None:return
         rows=[dict(label=r['label'][:45],value=r['value'][:80]) for r in self.w.rows if r['ok']][:8] if self.scanned else []
         if not rows and not self.body:return self.reply('no_visible_text')
-        dest='千问' if self.cloud is not None else 'OpenAI'
+        dest='Qwen' if self.cloud is not None else 'OpenAI'
         text=self.body+'\n\n'+'\n'.join(r['label']+'    '+r['value'] for r in rows)
         cid=self.request
         body=self.body
         self.body=None
         def show():
             self.body=body
-            self.confirm('仅本次共享网页内容给'+dest+'？',text,'仅发送这一次',lambda:self.reply('ok',rows))
+            self.confirm(dest,text,lambda:self.reply('ok',rows))
         self.check_share(cid,show)
     def safe_inspect(self,cid,callback):
         import navigation
@@ -270,39 +270,28 @@ class Voice(QObject):
             ready()
         self.w.js(PROBE,checked)
 
-    def confirm(self,title,text,yes,accept):
-        from PySide6.QtWidgets import QFrame,QVBoxLayout,QPlainTextEdit,QDialogButtonBox,QLabel
+    def confirm(self,provider,text,accept):
+        from web_share import ShareBar,message
         a=self.w.assistant
         if a.desktop.confirm_loop is not None:return self.reply('busy')
-        if a.side.isHidden():a.toggle()
-        a.tabs.setCurrentWidget(a)
-        card=QFrame(a)
-        card.setObjectName('webApproval')
+        card=ShareBar(a,provider,text)
         self.next_review=time.monotonic()+1.25
         self.dialog=card
-        box=QVBoxLayout(card)
-        header=QLabel(title)
-        header.setWordWrap(True)
-        box.addWidget(header)
-        area=QPlainTextEdit()
-        area.setReadOnly(True)
-        area.setPlainText(text)
-        area.setMaximumHeight(130)
-        box.addWidget(area)
-        buttons=QDialogButtonBox(QDialogButtonBox.Yes|QDialogButtonBox.No)
-        box.addWidget(buttons)
-        buttons.button(QDialogButtonBox.Yes).setText(yes)
-        buttons.button(QDialogButtonBox.No).setText('取消')
+        buttons=card.buttons
         def answer(ok):
             if self.dialog is not card or not buttons.isEnabled():return
-            buttons.setEnabled(False)
+            if ok and not (card.review.isChecked() and buttons.isVisible()):return
+            card.setEnabled(False)
             if not ok:return self.reply('denied')
             self.check_share(self.request,lambda:accept() if self.dialog is card else None)
         buttons.accepted.connect(lambda:answer(True))
         buttons.rejected.connect(lambda:answer(False))
         a.layout().insertWidget(a.layout().indexOf(a.composer),card)
         card.show()
-        self.info.setText('等待确认 · 尚未发送网页内容')
+        def pending():
+            self.info.setText(message(a.s,'pending'))
+        card.language_changed.connect(pending)
+        pending()
 
     def clear(self):
         self.route=None
@@ -312,7 +301,8 @@ class Voice(QObject):
     def reply(self,status,rows=None):
         if self.request:self.deliver(self.request,dict(status=status,rows=rows or [],page=self.body if status=='ok' else ''))
         self.clear()
-        self.info.setText('已发送本次快照 · 自动更新已暂停' if status=='ok' else '本次未共享字段')
+        from web_share import message
+        self.info.setText(message(getattr(getattr(self.w,'assistant',None),'s',None),status))
     def stopped(self,*args):
         self.boot.stop();self.clear();self.server.close();self.ready=False
         if self.socket:

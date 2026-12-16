@@ -91,7 +91,11 @@ python -m venv .venv
 
 ## 数据与限制
 
-使用云端模型会产生费用。通话会发送音频，网页内容共享独立控制。独立选站实验未接入普通对话。遇到登录、验证或受限页面由用户处理。可取消任务。页面操作可能改变网站状态，建议用测试账号和模拟表单验证。
+使用云端模型会产生费用。通话会发送音频，网页内容共享独立控制。需要单次确认时，「对话」页输入框上方显示折叠条，不自动打开侧栏或切换标签。点「查看共享内容」预览，再选择仅发送一次或取消。可用 English / 中文 切换共享控件语言，设置会保存在本机，网页原文保持不变。
+
+For one-time page sharing, open the chat tab (对话) and select English. Choose Review to see the snapshot, then Send once or Cancel. Ignored requests expire without sharing the snapshot. Website verification is separate.
+
+独立选站实验未接入普通对话。遇到登录、验证或受限页面由用户处理。可取消任务。页面操作可能改变网站状态，建议用测试账号和模拟表单验证。
 
 千问收到验证或拒绝时会保留原页面。只有能核对当前用户原话、且不限定来源的公开查询，才会尝试独立来源。没有可用转写或必须在原站完成时，交给用户处理。具体实现范围见 [迭代记录](ITERATIONS.md)。
 

@@ -78,8 +78,36 @@ try:
         voice.tool('preview','browser_inspect','')
         waitfor(lambda:voice.dialog is not None)
         assert voice.dialog.objectName()=='webApproval' and not QApplication.activeModalWidget()
+        assert voice.dialog.buttons.isHidden()
+        voice.dialog.review.click()
         return voice.dialog.findChild(QDialogButtonBox)
     a.auto.setChecked(False)
+    a.s.setValue('web_share_language','zh')
+    a.tabs.setCurrentIndex(1)
+    if not a.side.isHidden():a.toggle()
+    voice.tool('hidden','browser_inspect','')
+    waitfor(lambda:voice.dialog is not None)
+    card=voice.dialog
+    assert a.side.isHidden() and a.tabs.currentIndex()==1 and not QApplication.activeModalWidget()
+    a.toggle()
+    assert a.tabs.currentIndex()==1
+    a.tabs.setCurrentWidget(a)
+    assert card.area.isHidden() and card.buttons.isHidden()
+    card.buttons.button(QDialogButtonBox.Yes).click()
+    assert voice.dialog is card and card.isEnabled()
+    snapshot=card.area.toPlainText()
+    card.language.click()
+    assert card.review.text().startswith('Review') and card.area.toPlainText()==snapshot
+    card.decline.click()
+    assert received[-1][1]['status']=='denied' and not received[-1][1]['page']
+    assert preview().button(QDialogButtonBox.Yes).text().startswith('Send once')
+    voice.limit=time.monotonic()-1
+    voice.review()
+    assert received[-1][1]['status']=='expired' and not received[-1][1]['page']
+    preview()
+    voice.gen-=1
+    voice.review()
+    assert received[-1][1]['status']=='expired' and not received[-1][1]['page']
     preview().button(QDialogButtonBox.No).click()
     assert received[-1][1]['status']=='denied' and not received[-1][1]['page']
     preview().button(QDialogButtonBox.Yes).click()
