@@ -155,6 +155,25 @@ class Voice(QObject):
                 self.deliver(cid,dict(status=status,controls=s[:1300],
                     hint='仅根据新控件修正。重名请询问，已写入或被重置时不要重复操作。'))
             return nav.inspect(self.w,fresh)
+        if name=='browser_guide':
+            import page_guide
+            op=t if t in ('scan','clear') else 'show'
+            auto=self.w.assistant.auto.isChecked()
+            if op=='scan':
+                self.guide_consent=True
+            def guided(result):
+                if self.request!=cid:return
+                if self.gen!=self.w.gen:return finish('expired')
+                if op=='scan' and result.get('items'):
+                    if not auto:
+                        self.scanned=False
+                        self.body='\n'.join(result['items'])
+                        return
+                    if not self.w.assistant.auto.isChecked():return finish('denied')
+                self.guide_consent=False
+                self.clear()
+                self.deliver(cid,result)
+            return page_guide.run(self.w,op,t,guided,owner='voice')
         if name=='browser_follow':
             def navigate(u):
                 if self.request!=cid or self.gen!=self.w.gen:return
@@ -239,11 +258,16 @@ class Voice(QObject):
 
 
     def clear(self):
+        if getattr(self,'guide_consent',False):
+            import page_guide
+            page_guide.cancel(self.w)
+            self.guide_consent=False
         self.route=None
         self.loading=False;self.body=None;self.timer.stop();self.request=None
         if self.dialog:
             old=self.dialog;self.dialog=None;old.close();old.deleteLater()
     def reply(self,status,rows=None):
+        if status=='ok':self.guide_consent=False
         if self.request:self.deliver(self.request,dict(status=status,rows=rows or [],page=self.body if status=='ok' else ''))
         self.clear()
         self.info.setText('已发送本次快照 · 自动更新已暂停' if status=='ok' else '本次未共享字段')

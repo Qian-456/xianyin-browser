@@ -83,6 +83,11 @@ group('web.tab','标签页',[
     ('new','新建标签页',''),('switch','切换标签页','index'),
     ('close','关闭指定标签页','index'),('restore','恢复最近关闭的页面','')
 ])
+group('web.guide','当前页指引',[
+    ('scan','列出视口按钮与链接的临时编号','','返回可见名称和编号，有效 45 秒'),
+    ('show','框选当前编号，不点击','target','仅 shown 表示已设置指示框'),
+    ('clear','清除指示及编号','','cleared 表示已移除')
+])
 group('web.page','页面',[
     ('open','访问安全 HTTPS 地址','url'), ('query','搜索公开网页','query'),
     ('inspect','观察当前页',''), ('read','按字段规则读取页面',''),
@@ -150,7 +155,7 @@ HINTS = dict(root='隔离单写者目录',src='相对源路径',dst='相对新�
              group_by='分组列名',amount='金额列名',minimum='最低金额',old='原文',new='替换文本',
              app='已支持的应用名',feature='功能名',field='字段名',value='字段值',text='文本',
              source='GitHub 仓库地址、arXiv 编号或 JOSS DOI',url='HTTPS 地址',date='日期',
-             query='公开关键词',command='现有演示指令',name='目标名称')
+             target='当前扫描返回的完整编号',query='公开关键词',command='现有演示指令',name='目标名称')
 
 
 def describe(path, active, group=False, brief=False):

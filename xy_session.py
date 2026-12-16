@@ -250,7 +250,11 @@ def browser(w, key, p, reply):
     w.cli_cancel = lambda: expire('已打断，请核对已发生的变化')
     QTimer.singleShot(30000,expire)
     try:
-        if key=='web.page.inspect':
+        if key.startswith('web.guide.'):
+            import page_guide
+            page_guide.run(w,leaf,p.get('target',''),finish,owner='cli')
+            return dict(status='requested')
+        elif key=='web.page.inspect':
             navigation.observe(w,finish)
         elif key=='web.link.follow':
             def follow(url):

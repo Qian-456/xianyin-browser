@@ -18,6 +18,10 @@ def session():
     s['tools'].append(dict(type='function',function=dict(name='local_calc',description=HELP,
         parameters=dict(type='object',properties=dict(target=dict(type='string')),required=['target']))))
     s['instructions']+='比价、预算筛选、日期计算优先使用 local_calc。not_applied 时按最新控件修正，值被重置时告知用户，不重复写入。加载、点击、提交中都不能证明目标已完成。缺少证据时明确说出未核实项。'
+    s['tools'].append(dict(type='function',function=dict(name='browser_guide',
+        description='只指路，不点击。target 用 scan 获取按钮与链接编号，传原样编号框选，clear 清除。',
+        parameters=dict(type='object',properties=dict(target=dict(type='string')),required=['target']))))
+    s['instructions']+='用户问网页功能在哪或请你指出时，用 browser_guide scan，再用返回的编号指向唯一匹配项。重名或不确定就询问。只在 shown 时说已框选。不得为指路点击、填写或跳转。'
     return s
 def base_session():
     return dict(modalities=['text','audio'],
@@ -161,7 +165,7 @@ class Live(QObject):
                 if not isinstance(cid,str) or not cid or cid in self.seen:continue
                 self.seen.add(cid)
                 if item.get('name')=='end_call':return self.close('已挂断')
-                if item.get('name') in ('local_calc','browser_open','browser_control','browser_inspect','browser_follow') and not self.pending:
+                if item.get('name') in ('local_calc','browser_open','browser_control','browser_inspect','browser_follow','browser_guide') and not self.pending:
                     try:args=item.get('arguments',{});args=json.loads(args) if isinstance(args,str) else args
                     except (TypeError,ValueError):args={}
                     self.pending=cid

@@ -111,6 +111,8 @@ class Calls(QWidget):
             self.info.setText('已静音 · 暂停发送麦克风音频' if self.q.muted else '正在听');self.sync()
         elif self.voice.ready:self.voice.send(dict(command='unmute' if self.muted else 'mute'))
     def ended(self,status):
+        import page_guide
+        page_guide.cancel(self.w)
         self.voice.clear();self.info.setText(status);self.sync()
     def stop(self):
         self.q.close();self.key='';self.voice.stop()
