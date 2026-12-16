@@ -117,6 +117,11 @@ def read(key, root, src):
 
 
 def write(key, root, src, dst, args):
+    if key in ('office.sheet.xlsx.chart','office.sheet.xlsx.pivot','office.sheet.xlsx.copy-range',
+               'office.ppt.layout.textbox','office.ppt.layout.notes','office.doc.docx.table',
+               'office.doc.docx.list-items'):
+        from xy_objects import change
+        return change(key,src,dst,args), {}
     if (key.startswith('office.ppt.layout.') or
         key in ('office.sheet.xlsx.fill','office.sheet.xlsx.formula','office.sheet.xlsx.style',
                 'office.doc.docx.spacing','office.doc.docx.style')):

@@ -60,7 +60,12 @@ def message(result):
 
 def route(args):
     if args==['--help']:
-        return dict(usage='xy do "打开邮箱" 或 xy do "日期 2027-01-01 +7"，仅执行明确的单步指令')
+        return dict(usage='xy do "打开邮箱" 或 xy do "日期 2027-01-01 +7"，办公操作另需 --root --src --dst，表格另需 --sheet')
+    if args:
+        from xy_quick_office import plan,run
+        edit = plan(args[0])
+        if edit:
+            return run(edit,args[1:])
     if len(args)!=1:
         raise ValueError('请将一条完整指令放在引号内')
     argv = match(args[0])

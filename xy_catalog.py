@@ -188,12 +188,17 @@ group('file','文件管理',[
     ('undo','凭 batch 的 receipt 撤回改名','receipt','核对身份、时间、大小及原名空闲')
 ],local=True)
 group('office.ppt.layout','PPT 页面与对象',[
+    ('textbox','插入文本框，坐标和尺寸用毫米','src dst slide x y mm height text'),
+    ('notes','追加演讲者备注','src dst slide text'),
     ('inspect','按页列出形状编号、名称、文字与位置','src slide','返回顶层形状，单位毫米'),
     ('background','设置幻灯片纯色背景','src dst slide color'),
     ('style','设置标题或文本框的字号、颜色和粗体','src dst slide shape size? color? bold?'),
     ('reorder','把幻灯片移动到指定页序','src dst slide index')
 ],local=True,dep='pptx',check='重新打开核对页面或对象')
 group('office.sheet.xlsx','Excel 工作表',[
+    ('pivot','新工作表生成分组求和数据透视表','src dst sheet area group_by amount name','需 LibreOffice Python，检查透视对象和分组金额'),
+    ('chart','创建折线图或柱状图','src dst sheet area cell kind text','回读数据系列和位置'),
+    ('copy-range','复制常量区域到空白位置','src dst sheet area target cell'),
     ('inspect','列出工作表名称和范围','src','返回表名和已用范围'),
     ('range','读取矩形区域','src sheet area','返回公式与原值'),
     ('fill','批量写入矩形数据','src dst sheet area matrix'),
@@ -206,6 +211,8 @@ group('office.sheet.xlsx','Excel 工作表',[
     ('filter','按列精确匹配，隐藏不匹配行','src dst sheet column value')
 ],local=True,dep='openpyxl',check='读取原值或重开副本核对目标')
 group('office.doc.docx','Word 正文段落',[
+    ('table','在文末追加表格','src dst matrix','回读新增表格'),
+    ('list-items','在文末追加编号或项目符号列表','src dst kind values'),
     ('inspect','查看正文段落编号及样式','src','最多显示前 200 段'),
     ('spacing','设置段落行距倍数','src dst index spacing'),
     ('style','设置段落字号、颜色和粗体','src dst index size? color? bold?'),
@@ -230,7 +237,7 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(fast='on 启用完整语音转写快捷匹配，默认 off',host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+HINTS = dict(kind='图表 line/column，列表 number/bullet',height='高度毫米',fast='on 启用完整语音转写快捷匹配，默认 off',host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱，跨表复制时指定已有目标表名',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
              formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
              shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
              sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
@@ -271,12 +278,15 @@ def describe(path, active, group=False, brief=False):
         status = 'session_required'
     elif spec.dependency in ('pptx','PIL','openpyxl','docx') and not find_spec(spec.dependency):
         status = 'missing_dependency'
+    elif path=='office.sheet.xlsx.pivot' and not (
+            Path(os.environ.get('ProgramFiles','C:/Program Files'))/'LibreOffice/program/python.exe').is_file():
+        status = 'missing_dependency'
     elif (spec.dependency == 'LibreOffice' or path=='office.sheet.xlsx.formula') and not (
             Path(os.environ.get('ProgramFiles','C:/Program Files'))/'LibreOffice/program/soffice.com').is_file():
         status = 'check_installation'
     result = dict(name=path.split('.')[-1], title=spec.title, type='command', status=status)
     if not brief:
-        result.update(path=path, requires='openpyxl + LibreOffice' if path=='office.sheet.xlsx.formula' else spec.dependency or ('xy session，使用当前窗口' if spec.mode=='session' else '本机'),
+        result.update(path=path, requires='openpyxl + LibreOffice' if path in ('office.sheet.xlsx.formula','office.sheet.xlsx.pivot') else spec.dependency or ('xy session，使用当前窗口' if spec.mode=='session' else '本机'),
                       options={'--'+o.rstrip('?').replace('_','-'):
                                dict(required=not o.endswith('?'), hint=HINTS[o.rstrip('?')]) for o in spec.options},
                       check=spec.check, output='JSON；会话操作可能需要在窗口确认并等待反馈')

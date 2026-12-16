@@ -176,7 +176,7 @@ class Assistant(QWidget):
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
         self.quick=QCheckBox('快捷指令')
-        self.quick.setToolTip('仅运行明确的单步文字指令，如打开邮箱、搜索 Python 教程、日期 2027-01-01 +7。取消勾选恢复普通对话。')
+        self.quick.setToolTip('仅运行明确的单步文字指令，如打开邮箱、搜索 Python 教程、冻结首行、第2段加粗、第1页移到第3页。取消勾选恢复普通对话。')
         row.addWidget(self.quick)
         row.addStretch()
         self.cut=btn(row,'打断',self.interrupt,'chip')
@@ -266,11 +266,23 @@ class Assistant(QWidget):
         if not self.quick.isChecked() or s.strip(' 。！!') in ('取消任务','取消','停止','打断','停','暂停','停一下','停下','别说了'):
             self.entry.clear()
             return self.run(s)
-        if (self.w.replan.held or self.w.replan.plan or self.nav_pending or self.pending
+        def allowed():
+            return self.quick.isChecked() and self.entry.text().strip()==s and not (
+                self.w.replan.held or self.w.replan.plan or self.nav_pending or self.pending
                 or self.proc or self.w.busy or self.desktop.busy or self.manual.busy or self.player.active
                 or self.v.active or self.v.q.ws is not None or self.v.voice.request
-                or getattr(self.w,'cli_pending',None)):
+                or getattr(self.w,'cli_pending',None))
+        if not allowed():
             return self.say('请先结束当前通话或操作。',speak=False)
+        from xy_quick_office import plan,choose
+        edit=plan(s)
+        if edit:
+            reply=choose(self,edit,s,allowed)
+            if reply:
+                self.entry.clear()
+                self.say(s,True)
+                self.say(reply,speak=False)
+            return
         from xy_quick import match,execute,message
         argv=match(s)
         if not argv:

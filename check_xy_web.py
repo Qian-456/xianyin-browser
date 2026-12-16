@@ -45,7 +45,23 @@ def main():
     finder.query.setText('xyz987654')
     assert not finder.copy.isEnabled()
     finder.query.setText('圈出按钮')
-    assert 'xy session' in finder.details.toPlainText()
+    assert finder.go.isEnabled()
+    finder.query.setText('assistant.chrome.talk')
+    assert not finder.go.isEnabled()
+    finder.query.setText('assistant.calc.date')
+    with patch('xy_picker.arguments',return_value=None),patch('xy.request') as action:
+        finder.go.click()
+        action.assert_not_called()
+    with patch('xy_picker.arguments',return_value=['assistant','calc','date','--text=2027-01-01 +7']):
+        finder.go.click()
+        for _ in range(50):
+            wait(30)
+            if not finder.running:
+                break
+        assert '2027-01-08' in finder.details.toPlainText()
+    finder.query.clear()
+    from xy_catalog import COMMANDS
+    assert finder.results.count()==len(COMMANDS)
     finder.close()
     w.web.setHtml('<h1>Report</h1><input type="search" aria-label="City">'
                   '<select aria-label="Color"><option>Red</option><option>Blue</option></select>'
