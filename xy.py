@@ -11,6 +11,11 @@ def emit(data):
 
 
 def run(argv, window=None, reply=emit, submit=None):
+    if argv[:1] == ['do']:
+        if window is not None or submit is not None:
+            return dict(status='blocked',reason='terminal_required')
+        from xy_quick import route
+        return route(argv[1:])
     if argv[:1] == ['search']:
         from xy_search import search
         return search(argv[1:],window is not None)
@@ -31,7 +36,7 @@ def run(argv, window=None, reply=emit, submit=None):
     if key in GROUPS and (not args or args == ['list'] or help_requested):
         result = describe(key, window is not None, group=True)
         if help_requested or not key:
-            result['usage'] = 'xy search 关键词 | xy [分组...] list | xy 路径 --help | xy session (交互窗口，输入 JSON 字符串数组)'
+            result['usage'] = 'xy do "指令" | xy search 关键词 | xy [分组...] list | xy 路径 --help | xy session (交互窗口，输入 JSON 字符串数组)'
         return result
     if key not in COMMANDS:
         raise ValueError('未知路径，请在上级使用 list')

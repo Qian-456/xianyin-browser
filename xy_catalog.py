@@ -87,7 +87,7 @@ group('file.settings','配置副本',[
      '回读配置行。fullscreen、video-on-top、play-and-exit 取 0 或 1，不验证重启')
 ],local=True)
 group('assistant.chrome','Chrome 网页与邮箱实验',[
-    ('talk','Chrome 实时语音搜索和网页操作','window?','回车授权和提交，Esc 取消，公开网页片段回传千问'),
+    ('talk','Chrome 实时语音搜索和网页操作','window? fast?','回车授权和提交，Esc 取消，公开网页片段回传千问'),
     ('visit','在日常 Chrome 打开公开 HTTPS 页面','url','交接请求，页面需另行回读'),
     ('search','必应搜索公开关键词','query','仅请求搜索，请用 links 核对'),
     ('links','列出当前页可用的公开链接','window host confirm query?','确认 READ，最多 40 条'),
@@ -230,7 +230,7 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+HINTS = dict(fast='on 启用完整语音转写快捷匹配，默认 off',host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
              formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
              shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
              sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',

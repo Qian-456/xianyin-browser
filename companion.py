@@ -175,6 +175,9 @@ class Assistant(QWidget):
         col.addWidget(self.entry);self.entry.returnPressed.connect(self.send)
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
+        self.quick=QCheckBox('快捷指令')
+        self.quick.setToolTip('仅运行明确的单步文字指令，如打开邮箱、搜索 Python 教程、日期 2027-01-01 +7。取消勾选恢复普通对话。')
+        row.addWidget(self.quick)
         row.addStretch()
         self.cut=btn(row,'打断',self.interrupt,'chip')
         self.cut.setToolTip('停止回答和自动操作，保留通话  Esc')
@@ -259,7 +262,28 @@ class Assistant(QWidget):
         if speak and not user and self.speak.isChecked() and not self.v.active and self.v.q.ws is None:self.tts.say(t[:220])
     def send(self):
         s=self.entry.text().strip()
-        if s:self.entry.clear();self.run(s)
+        if not s:return
+        if not self.quick.isChecked() or s.strip(' 。！!') in ('取消任务','取消','停止','打断','停','暂停','停一下','停下','别说了'):
+            self.entry.clear()
+            return self.run(s)
+        if (self.w.replan.held or self.w.replan.plan or self.nav_pending or self.pending
+                or self.proc or self.w.busy or self.desktop.busy or self.manual.busy or self.player.active
+                or self.v.active or self.v.q.ws is not None or self.v.voice.request
+                or getattr(self.w,'cli_pending',None)):
+            return self.say('请先结束当前通话或操作。',speak=False)
+        from xy_quick import match,execute,message
+        argv=match(s)
+        if not argv:
+            from xy_search import search
+            import re
+            options = []
+            if len(s)<=100 and re.search(r'\w',s):
+                options = [i['title'] for i in search([s,'--limit','3'])['items']]
+            hint = '可查阅 '+ '、'.join(options)+'（Ctrl+Shift+K）。' if options else ''
+            return self.say('没有执行。'+hint+'可取消勾选「快捷指令」后再发送。',speak=False)
+        self.entry.clear()
+        self.say(s,True)
+        self.say(message(execute(argv)))
     @property
     def session(self):
         # Load the checkpoint stack only for users who actually use memory.

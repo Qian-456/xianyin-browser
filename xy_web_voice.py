@@ -72,7 +72,10 @@ def same_target(requested,actual):
 
 
 class WebTurn:
-    def __init__(self,window=None,interactive=False):
+    def __init__(self,window=None,interactive=False,fast=False):
+        self.fast = fast
+        self.input_id = None
+        self.responded = False
         self.window = window
         self.interactive = interactive
         self.submitted = None
@@ -104,6 +107,8 @@ class WebTurn:
 
     def event(self,e):
         kind = e['type']
+        if kind=='input_audio_buffer.committed':
+            self.input_id = e.get('item_id')
         if kind=='response.created':
             self.timing.setdefault('created',self.ms())
             self.words = ''
@@ -118,6 +123,24 @@ class WebTurn:
                 self.pcm.extend(base64.b64decode(e['delta'],validate=True))
         elif kind in ('response.audio_transcript.delta','response.text.delta'):
             self.words += e.get('delta','')
+
+    def quick_result(self,event):
+        if (not self.fast or not self.input_id or self.input_id!=event.get('item_id')
+                or self.submitted is None or self.responded or self.steps or self.abort
+                or event.get('type')!='conversation.item.input_audio_transcription.completed'):
+            return
+        from xy_quick import match,execute,message
+        self.fast = False
+        argv = match(event.get('transcript'),speech=True)
+        if not argv:
+            return
+        self.poll()
+        step = dict(tool='.'.join(argv[:3]),start=self.ms())
+        self.steps.append(step)
+        result = execute(argv)
+        step.update(end=self.ms(),status=result['status'])
+        note(message(result))
+        return 'local_'+result['status']
 
     def ask(self,message,token):
         if not self.interactive or prompt(message+' 输入 '+token+' 确认，其他输入取消。')!=token:
@@ -262,6 +285,7 @@ class WebTurn:
         return result
 
     def process(self,response,send):
+        self.responded = True
         self.timing.setdefault('response_done',self.ms())
         if response.get('usage'):
             self.usage.append(response['usage'])
@@ -332,7 +356,9 @@ def complete(steps):
                for names,status in [({'search'},'ok'),({'follow'},'verified'),({'read','find'},'ok')])
 
 
-def talk(window=None):
+def talk(window=None,fast='off'):
+    if fast not in ('on','off'):
+        return dict(status='invalid_arguments',reason='fast_on_or_off')
     from PySide6.QtCore import QCoreApplication
     import os
     if not sys.stdin.isatty() or not sys.stderr.isatty() or not executable('Chrome'):
@@ -349,13 +375,15 @@ def talk(window=None):
     note('允许本轮语音和新打开的公开网页摘录发送给千问。搜索和打开结果会新建窗口。')
     note('本地只记录动作状态、时间、用量和评分。说完按回车，操作期间请勿切换测试页。')
     note('文档站点以外的结果需切回终端确认 OPEN，读取已有标签需 READ，写入需 APPLY。')
+    if fast=='on':
+        note('快捷模式已启用。完整转写命中计算或打开常用网站时直接执行，只显示文字结果。')
     n = 0
     try:
         while True:
             if prompt('回车同意并连接，看到“正在录音”再说。输入 q 回车退出。'):
                 break
             n += 1
-            turn = WebTurn(window,True)
+            turn = WebTurn(window,True,fast=='on')
             start = datetime.now().astimezone().isoformat(timespec='seconds')
             note('正在连接千问…')
             try:

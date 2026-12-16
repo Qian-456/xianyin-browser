@@ -179,6 +179,10 @@ def run_turn(capture, *, timeout=42, activate=None, lane=None):
             t = e['type']
             if lane is not None:
                 lane.event(e)
+                if t=='conversation.item.input_audio_transcription.completed' and turn.submitted is not None:
+                    status = lane.quick_result(e)
+                    if status:
+                        return status,turn
             if t=='error':
                 return 'connection_or_service_error',turn
             if t=='session.created':

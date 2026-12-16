@@ -22,6 +22,21 @@ def main():
                 return events[-1] if events else res
         raise AssertionError(path)
     wait(650)
+    chat = w.assistant
+    chat.quick.setChecked(True)
+    chat.entry.setText('2027-01-01 7天后')
+    chat.send()
+    assert '2027-01-08' in chat.log.toPlainText(),chat.log.toPlainText()[-120:]
+    with patch('xy_chrome.launch',return_value=dict(status='requested')) as launch:
+        chat.entry.setText('打开邮箱然后发送邮件')
+        chat.send()
+        assert chat.entry.text()
+        launch.assert_not_called()
+        chat.entry.setText('打开邮箱')
+        chat.send()
+        chat.send()
+        launch.assert_called_once_with('https://mail.google.com/')
+    chat.quick.setChecked(False)
     w.pages.lookup.click()
     finder = w.xy_finder
     assert finder.isVisible()

@@ -2,6 +2,12 @@
 
 [xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。172 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 172 个独立后端或语音已全部接入。
 
+### 文字快捷匹配
+
+桌面对话勾选「快捷指令」后手动发送，或在终端运行 `xy.cmd do "打开邮箱"`。支持常用网站、邮箱、公开关键词搜索、日期偏移、间隔与比价。匹配失败保留输入并给出候选，不执行排名第一项。普通模式和 xy search 不变。Chrome 请求不代表已加载。
+
+`xy.cmd assistant chrome talk --fast on` 可选用同一规则处理完整语音转写，仅限固定站点、邮箱和计算。要求转写与提交的音频项目一致且在首次 response.done 前，无完整转写或未命中照常走模型。命中后终止该轮连接，仅显示本地结果，不再处理同轮模型工具。转写仍依赖实时服务，不承诺节省模型费用。默认 off。
+
 ## Chrome 直连实验
 
 通过 `xy.cmd assistant chrome talk` 手动开始网页语音，每次回车授权一轮。详见 [实测与确认机制](docs/chrome-voice.md)。
