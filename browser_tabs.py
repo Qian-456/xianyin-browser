@@ -84,6 +84,8 @@ class Pages:
         w=self.w
         if hasattr(w,'assistant'):
             w.replan.cancel()
+        import page_guide
+        page_guide.cancel(w)
         self.stack.setCurrentIndex(i)
         w.web=self.stack.widget(i)
         if hasattr(w,'assistant'):

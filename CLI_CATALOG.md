@@ -161,6 +161,11 @@ office
 
 ## web · 浏览器
 
+[网页指引](page_guide.py) 依赖当前 Qt 页。web guide scan 获取最多 40 个可见按钮或链接，
+web guide show --target 12345-1 使用原样编号，框选约 6 秒。web guide clear 清除并作废编号。
+重扫、切页、打断或 45 秒后失效。以回执 data.status 为准，stale 需重新观察，ambiguous 需人工辨别。
+不发送截图或表单值。仅支持主文档，不能判断不接受鼠标事件的遮挡层。
+
 ```text
 web
   search
@@ -169,6 +174,8 @@ web
     locate, click  W  屏幕定位、确认点击普通按钮
   tab
     new, switch, close, restore  W  新建、切换、关闭、恢复标签页
+  guide
+    scan, show, clear            W  当前页列编号、框选、清除，不点击
   page
     extract, wait, verify  W  提取、等待与检查可见文字
     open, query                  W  打开安全网址、发起站点或公开搜索

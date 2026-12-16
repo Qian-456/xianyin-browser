@@ -133,6 +133,8 @@ class Browser(QMainWindow):
     def changed(self,url):
         self.addr.setText('本地体验' if url==DEMO else url.toDisplayString());self.reset()
     def reset(self,*_):
+        import page_guide
+        page_guide.cancel(self)
         self.cancel();self.watch.setChecked(False);self.gen+=1;self.timer.stop();self.cache.clear();self.rows=[];self.table.setRowCount(0)
         self.stats.setText('未读取');self.busy=False
         self.pick.setText('选取字段');self.read.setEnabled(True);self.pick.setEnabled(True)

@@ -63,10 +63,63 @@ def main():
     from xy_catalog import COMMANDS
     assert finder.results.count()==len(COMMANDS)
     finder.close()
-    w.web.setHtml('<h1>Report</h1><input type="search" aria-label="City">'
-                  '<select aria-label="Color"><option>Red</option><option>Blue</option></select>'
-                  '<a href="https://example.com/">Example</a>')
+    w.web.setHtml('<style>a{display:block;width:90px}</style><a href="https://example.com/">Example</a><h1>Report</h1><input type="search" aria-label="City">'
+                  '<select aria-label="Color"><option>Red</option><option>Blue</option></select>')
     wait(700)
+    from live_web import js
+    def show(key):
+        return call('web.guide.show','--target',key)['data']['status']
+    def scan():
+        return call('web.guide.scan')['data']['items'][0].split()[0]
+    voice=w.voice.voice
+    def guide(target):
+        results=[]
+        with patch.object(voice,'deliver',side_effect=lambda cid,r:results.append(r)):
+            voice.tool('probe','browser_guide',target)
+            for _ in range(100):
+                if results:return results[0]
+                wait(15)
+        raise AssertionError(target)
+    with patch.object(w.assistant.auto,'isChecked',return_value=True):
+        result=guide('scan')
+        assert result.get('items'),(result,js(w.web,'[innerWidth,innerHeight,document.links.length]'))
+        key=result['items'][0].split()[0]
+        assert guide(key)['status']=='shown'
+        assert guide('clear')['status']=='cleared'
+    with patch.object(w.assistant.auto,'isChecked',return_value=False), patch.object(
+            voice,'confirm',side_effect=lambda *_:voice.reply('denied')):
+        denied=guide('scan')
+        assert denied['status']=='denied' and 'Example' not in str(denied)
+        assert js(w.web,'!window.xyGuide')
+    first=scan()
+    assert show(first)=='shown'
+    assert js(w.web,"getComputedStyle(document.documentElement.lastElementChild).pointerEvents")=='none'
+    assert w.web.url().scheme()!='https'
+    second=scan()
+    assert show(first)=='stale'
+    js(w.web,"document.body.append(document.links[0].cloneNode(true))")
+    assert show(second)=='ambiguous'
+    js(w.web,"document.links[1].remove()")
+    js(w.web,"document.links[0].replaceWith(document.links[0].cloneNode(true))")
+    assert show(second)=='stale'
+    third=scan()
+    js(w.web,"document.body.insertAdjacentHTML('beforeend','<div style=position:fixed;inset:0;background:white></div>')")
+    assert show(third)=='stale'
+    js(w.web,"document.body.lastElementChild.remove()")
+    assert show(scan())=='shown'
+    assert call('web.guide.clear')['data']['status']=='cleared'
+    assert show(third)=='stale'
+    key=scan()
+    assert show(key)=='shown'
+    w.assistant.interrupt()
+    assert show(key)=='stale' and js(w.web,'!window.xyGuide')
+    key=scan()
+    assert show(key)=='shown'
+    w.pages.add()
+    wait(250)
+    assert call('web.tab.switch','--index','1')['current']==1
+    assert show(key)=='stale' and js(w.web,'!window.xyGuide')
+    assert call('web.tab.close','--index','2')['count']==1
     with patch('xy_session.emit') as output:
         terminal = Terminal(w)
         terminal.line.emit('["web","form","list"]')
@@ -116,6 +169,7 @@ def main():
     assert len(events)==1 and events[0]['status']=='unverified',events
     events.clear()
     request(['web','form','verify','--fields',fields],w,events.append)
+    # Previous request is still pending when the view changes.
     w.pages.add()
     wait(550)
     assert not any(e.get('status')=='verified' for e in events)
@@ -123,7 +177,7 @@ def main():
     assert call('web.tab.switch','--index','1')['current']==1
     assert call('web.tab.close','--index','2')['count']==1
     assert request(['web','tab','close','--index','3'],w)['status']=='error'
-    print('CLI web OK: listing, links, fields, deny, fill, select, batch, verify, interrupt, stale view, tabs')
+    print('CLI web OK: voice guide, CLI guide, stale/covered/duplicate targets, listing, links, fields, deny, fill, select, batch, verify, interrupt, stale view, tabs')
 
 
 if __name__=='__main__':

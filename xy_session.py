@@ -259,6 +259,10 @@ def browser(w, key, p, reply):
         if key in ('web.search.results','web.element.locate','web.element.click','web.page.extract','web.page.wait','web.page.verify'):
             from xy_web import action
             action(w,view,leaf,p,valid,finish,expire)
+        elif key.startswith('web.guide.'):
+            import page_guide
+            page_guide.run(w,leaf,p.get('target',''),finish,owner='cli')
+            return dict(status='requested')
         elif key=='web.page.inspect':
             navigation.observe(w,finish)
         elif key=='web.link.follow':

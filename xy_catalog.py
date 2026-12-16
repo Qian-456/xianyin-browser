@@ -124,6 +124,11 @@ group('web.tab','标签页',[
     ('new','新建标签页',''),('switch','切换标签页','index'),
     ('close','关闭指定标签页','index'),('restore','恢复最近关闭的页面','')
 ])
+group('web.guide','当前页指引',[
+    ('scan','列出视口按钮与链接的临时编号','','返回可见名称和编号，有效 45 秒'),
+    ('show','框选当前编号，不点击','target','仅 shown 表示已设置指示框'),
+    ('clear','清除指示及编号','','cleared 表示已移除')
+])
 group('web.page','页面',[
     ('open','访问安全 HTTPS 地址','url'), ('query','搜索公开网页','query'),
     ('inspect','观察当前页',''), ('read','按字段规则读取页面',''),

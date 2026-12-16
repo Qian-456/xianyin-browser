@@ -242,6 +242,8 @@ class Assistant(QWidget):
         else:self.status.setToolTip('')
         if live and self.tts and self.tts.state()==QTextToSpeech.Speaking:self.tts.stop()
     def interrupt(self,remote=False):
+        import page_guide
+        page_guide.cancel(self.w)
         if getattr(self.w,'cli_cancel',None):
             self.w.cli_cancel()
         self.desktop.cancel()

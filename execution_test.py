@@ -58,6 +58,7 @@ def main():
     def call(name,t):
         results.clear();v.tool('probe',name,t);until(lambda:results)
         return results[0]
+    assert any(x['function']['name']=='browser_guide' for x in session()['tools'])
     s=call('browser_inspect','')['controls']
     assert '酒店' in s and '房型' in s and '删除' not in s
     assert call('local_calc','比价 甲=20+5')['ranked'][0]['total']=='25.00'
