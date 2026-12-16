@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。161 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 161 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。171 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 171 个独立后端或语音已全部接入。
 
 ## Chrome 直连实验
 
@@ -30,6 +30,24 @@ select 检查从零开始的序号和完整标题。read 取辅助功能树文�
 voice 指定窗口时先让 Gmail 成为该窗口的当前标签。语音只向千问发送口令。确认预览并输入 DRAFT 后，在当前账号进入草稿列表、检查可见同名项、新建、写入、保存并关闭、重新打开核对。不会设置收件人或发送。重复检查仅覆盖已加载列表，失败时先人工查看草稿，切勿盲目重试。无窗口编号时仍沿用旧 URL 交接。
 
 分步调试先 compose，确认空编辑框后 write，然后 check、save、drafts、reopen。全部指定 --window。write/check/save/reopen 另需 --confirm DRAFT 及标准输入一行 UTF-8 JSON，字段为 recipient（仅称呼）、subject 和 body。write 仅接受空白编辑器，check 和 reopen 返回匹配布尔值。save 只点击精确的保存并关闭控件，重开后才核验持久化。现有编辑器、同名项、收件人或不匹配状态会阻止相应步骤。首次实测与边界见 [实测记录](docs/chrome-draft.md)。
+
+### 通用网页命令
+
+通过 xy.cmd 的 assistant chrome 命令使用日常 Chrome，无需弦音内置浏览器。当前通过 Windows UI Automation 操作已选标签。这些命令未注册进邮件语音会话。用 tabs 找到窗口，以下 1234 为示例值。
+
+```powershell
+.\xy.cmd assistant chrome search --query "python documentation tutorial"
+.\xy.cmd assistant chrome links --window 1234 --host www.bing.com --confirm READ --query "Introduction to Python"
+.\xy.cmd assistant chrome follow --window 1234 --host www.bing.com --name "Introduction to Python" --url "https://docs.python.org/3/tutorial/introduction.html" --confirm OPEN
+.\xy.cmd assistant chrome find --window 1234 --host docs.python.org --query "Lists" --confirm READ
+.\xy.cmd assistant chrome visit --url "https://www.selenium.dev/selenium/web/web-form.html"
+.\xy.cmd assistant chrome controls --window 1234 --host www.selenium.dev --confirm READ
+.\xy.cmd assistant chrome fill --window 1234 --url "https://www.selenium.dev/selenium/web/web-form.html" --field "#my-text-id" --value "演示" --confirm APPLY
+```
+
+visit、search、follow 通过已安装的 Chrome 打开目标，requested 仅表示发起。Chrome 决定在哪个窗口打开，请重新核对当前页。搜索只用公开关键词。links 检查前 500 个链接，最多返回 40 个，follow 要求唯一文字目标和匹配的网址，打开解析出的公开 HTTPS 地址。不会在网页上盲点同名按钮。find 检索前十万字，最多检查 1500 个文本控件，in_view 才表示已观察到命中控件与页面视口相交。
+
+controls 返回可定位的字段名或 #编号。fill、choose、toggle、radio 均要求窗口、完整 URL、字段与 APPLY。choose 的 value 为选项文字，toggle 指定 on/off，radio 不传 value。修改可能触发网页自动更新，确认后再执行，只用于获准的非敏感字段。最小化时先恢复窗口，操作后等待回读稳定；未核实不要直接重试。命令行参数可能进入历史记录。参见 [Chrome 实测记录](docs/chrome-web.md)。
 
 ## 如何浏览
 
@@ -210,6 +228,7 @@ media
     build, inspect                 T  生成 MLT 工程、读取时间线帧区间
 assistant
   chrome
+    visit, search, links, follow, find, controls, fill, choose, toggle, radio  日常 Chrome 网页
     tabs, current, read, scroll, select, compose, write, check, save, drafts, reopen, open, voice                    Chrome 邮箱与终端语音草稿
   apps
     coverage                    本地应用能力与缺口查询

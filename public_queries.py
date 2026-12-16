@@ -1,5 +1,6 @@
 """识别公开调研请求，限制自动导航范围，提取可核对的页面摘录。"""
 import re
+from public_target import public_url
 from urllib.parse import unquote
 from PySide6.QtCore import QUrl
 from PySide6.QtWebEngineCore import QWebEnginePage
@@ -21,22 +22,6 @@ def public_goal(text):
         return text
     if flexible or text.startswith(('我想知道','想了解','帮我找','请问')) or re.search(r'(?:多少钱|什么时候|是哪年|哪一年|是什么|有哪些|为什么|怎么回事|比分|赛果|价格|报价)$', text):
         return text
-
-
-def public_url(raw):
-    from navigation import safe
-    if not isinstance(raw, str) or not raw.startswith('https://') or len(raw) > 800:
-        return None
-    u = QUrl(raw, QUrl.StrictMode)
-    host = u.host().rstrip('.')
-    if not safe(u) or u.port(443) != 443 or u.userInfo() or '@' in u.authority():
-        return None
-    if not re.fullmatch(r'[a-z0-9.-]+\.[a-z]{2,}', host) or host.endswith(('.local','.localhost','.internal','.lan','.home','.test')):
-        return None
-    if re.search(r'login|sign-?in|oauth|checkout|cart|purchase|submit|download|unsubscribe|token[=/]|password|session=|\.exe\b|\.zip\b', unquote(raw), re.I):
-        return None
-    u.setFragment(None)
-    return u
 
 
 class ResearchPage(QWebEnginePage):

@@ -86,7 +86,17 @@ group('file.settings','配置副本',[
     ('vlc','修改 UTF-8 vlcrc 副本','src dst field value',
      '回读配置行。fullscreen、video-on-top、play-and-exit 取 0 或 1，不验证重启')
 ],local=True)
-group('assistant.chrome','Chrome 邮箱实验',[
+group('assistant.chrome','Chrome 网页与邮箱实验',[
+    ('visit','在日常 Chrome 打开公开 HTTPS 页面','url','交接请求，页面需另行回读'),
+    ('search','必应搜索公开关键词','query','仅请求搜索，请用 links 核对'),
+    ('links','列出当前页可用的公开链接','window host confirm query?','确认 READ，最多 40 条'),
+    ('follow','按文字与完整目标网址打开链接','window host name url confirm','核对后交接，不执行页面脚本'),
+    ('find','在当前页查找文本并定位','window host query confirm','确认 READ，返回命中及上下文'),
+    ('controls','列出当前页普通表单字段','window host confirm','确认 READ，不返回输入值'),
+    ('fill','填写空白普通文本框','window url field value confirm','确认 APPLY，写后两次核对，不提交'),
+    ('choose','选择下拉选项','window url field value confirm','确认 APPLY，核对实际选项'),
+    ('toggle','设置复选框状态','window url field value confirm','确认 APPLY，指定 on 或 off'),
+    ('radio','选择单选项','window url field confirm','确认 APPLY，仅选中目标项'),
     ('read','当前标签页文本读取','window host confirm query?','确认 READ，最多 8000 字，留在终端'),
     ('scroll','当前页上下滚动','window host direction','up 或 down，比较滚动百分比'),
     ('tabs','列出 Chrome 标签标题与窗口编号','window?','只读，序号从 0 开始'),
@@ -219,7 +229,7 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(host='当前网页完整主机名',confirm='文本读取用 READ，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+HINTS = dict(host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
              formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
              shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
              sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
@@ -254,7 +264,7 @@ def describe(path, active, group=False, brief=False):
     status = 'ready'
     if path.startswith('assistant.chrome.'):
         status = 'check_installation' if find_spec('PySide6') else 'missing_dependency'
-        if path in ('assistant.chrome.voice','assistant.chrome.read','assistant.chrome.write','assistant.chrome.check','assistant.chrome.reopen','assistant.chrome.save') and active:
+        if active and path not in ('assistant.chrome.open','assistant.chrome.tabs','assistant.chrome.current','assistant.chrome.select','assistant.chrome.scroll','assistant.chrome.drafts','assistant.chrome.compose'):
             status = 'terminal_required'
     elif spec.mode == 'session' and not active:
         status = 'session_required'

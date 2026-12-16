@@ -1,5 +1,6 @@
 """Browser navigation and explicit, previewable controls for both voice providers."""
 import json,re
+from public_target import safe
 from hashlib import sha256
 from PySide6.QtCore import QTimer,QUrl
 from urllib.parse import unquote
@@ -11,9 +12,6 @@ LINKS=r"""Array.from(document.links).filter(a=>a.protocol==='https:'&&!a.usernam
 CHECK = "(() => {const page = " + PROBE + "; return page.state && page.state !== 'empty' ? 'blocked' : (page.state || 'loaded')})()"
 CHOICES=r"""[...document.querySelectorAll('[role=option],[role=radio],input[type=radio],[role=gridcell][data-id],[data-date],button[aria-label="Increase adults"],button[aria-label="Decrease adults"]')].filter(e=>!e.disabled&&!e.closest('[aria-hidden=true],[inert],[aria-disabled=true]')&&(e.offsetWidth||e.labels?.[0]?.offsetWidth)).map(e=>e.dataset.date||e.dataset.id||e.labels?.[0]?.innerText||e.getAttribute('aria-label')||e.innerText).filter(Boolean).slice(0,60).join(' / ').slice(0,800)"""
 PRIORITY_LINKS=LINKS.replace('.map(a=>[', '.map(a=>[a,('+RANK_LINKS+')(a)]).sort((a,b)=>a[1]-b[1]).map(([a])=>[')
-def safe(u):
-    return (u.isValid() and u.scheme()=='https' and bool(u.host()) and not u.userInfo()
-            and not re.search(r'(?i)(?:^|[/?&=._-])(?:logout|signout|delete|unsubscribe|purchase|pay-now|confirm-order|remove-account|注销|退订|删除|付款)(?:$|[/?&=._-])',unquote(u.toString())))
 def norm(s):
     return ' '.join(s.split()).casefold()
 def resolve(items,key):

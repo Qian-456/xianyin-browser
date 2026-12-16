@@ -6,6 +6,10 @@ from xy_catalog import COMMANDS, GROUPS, describe
 
 
 ALIASES = {
+    'assistant.chrome.search':'必应搜索 搜索网页',
+    'assistant.chrome.links':'列出链接 搜索结果',
+    'assistant.chrome.find':'页内查找',
+    'assistant.chrome.fill':'填写输入框',
     'assistant.chrome.current':'当前标签 当前页面',
     'assistant.chrome.read':'读取当前页 页面正文',
     'assistant.chrome.select':'切换标签',

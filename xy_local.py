@@ -56,6 +56,9 @@ def execute(key, options):
     args = dict(options)
     leaf = key.split('.')[-1]
     if key.startswith('assistant.chrome.'):
+        if leaf in ('visit','search','links','follow','find','controls','fill','choose','toggle','radio'):
+            from xy_chrome_web import execute as web_action
+            return web_action(leaf,args)
         if leaf not in ('open','voice'):
             from xy_tabs import execute as tab_action
             return tab_action(leaf,args)
