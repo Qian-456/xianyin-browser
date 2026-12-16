@@ -35,7 +35,12 @@ class VoiceSources:
         match = re.fullmatch(r'((?:必应|百度)?\s*搜索\s+)(.+)',target.strip())
         if not match:
             return target
+        from voice_continuation import terms
         query = match[2].strip()
+        if '黑客松' in self.goal or ('黑克松' in self.goal and re.search('比赛|活动|赛事|报名',self.goal)):
+            query = terms(query)
+            if self.goal.strip(' 。？！')=='黑客松' and query in '黑客松':
+                query='黑客松'
         if self.blocked and self.query:
             query = self.query
         elif not self.blocked:
