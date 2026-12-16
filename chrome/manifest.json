@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "弦音 · 页面结构",
+  "version": "0.1.0",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "nativeMessaging"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}

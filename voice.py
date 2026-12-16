@@ -184,6 +184,11 @@ class Voice(QObject):
                 if self.w.assistant.remember.isChecked():self.route=(self.w.web.url(),u)
                 self.go(u)
             return nav.follow(self.w,t,navigate,recover)
+        if name=='browser_inspect' and t.strip().lower()=='chrome':
+            text=self.w.assistant.chrome.text
+            if not text or not self.cloud:return finish('no_authorized_chrome_snapshot')
+            self.clear()
+            return self.deliver(cid,dict(status='ok',source='Chrome',controls=text))
         if name=='browser_inspect':
             self.scanned=False
             if self.w.assistant.auto.isChecked():
@@ -196,6 +201,22 @@ class Voice(QObject):
                 if self.request==cid:self.body=s
             return self.check_share(cid,lambda:nav.inspect(self.w,preview))
         if name=='browser_control':
+            from chrome_reader import ACTION
+            chrome=t.startswith('Chrome ')
+            match=ACTION.fullmatch(t.removeprefix('Chrome '))
+            if match:
+                command=dict(id=match[1],action=match[2])
+                grant=getattr(self,'structure_grant',None)
+                self.structure_grant=None
+                if not grant or grant[:3]!=(self.cloud,getattr(self.cloud,'notice_turn',None),chrome):
+                    return finish('stale')
+                if match.groups() not in grant[3] or time.monotonic()>grant[4]:
+                    return finish('stale')
+                if chrome:return finish(self.w.assistant.chrome.propose(command))
+                def apply():
+                    if self.request!=cid:return
+                    self.w.js(nav.structure(command),lambda result:finish(result or 'stale'))
+                return self.check_share(cid,apply)
             player=self.w.assistant.player
             if t.strip() in ('暂停2048','停止2048','暂停','停止'):
                 player.stop();self.w.assistant.manual.cancel();return finish('paused')
@@ -244,6 +265,15 @@ class Voice(QObject):
                 # Complete the original tool once, after verification or cancellation.
                 r.notice_call=cid
                 return
+        if self.cloud is not None and getattr(self.cloud,'pending',None)==cid:
+            snapshot=result.get('controls') or result.get('page')
+            if isinstance(snapshot,str) and '#' in snapshot:
+                rows=snapshot.removeprefix('结构 · ').splitlines()
+                actions={(row.split()[0][1:],action) for row in rows if row.startswith('#')
+                         for action in row.split()[-1].split('/') if action in
+                         ('expand','collapse','activate','left','right','up','down')}
+                self.structure_grant=(self.cloud,getattr(self.cloud,'notice_turn',None),
+                                      result.get('source')=='Chrome',actions,time.monotonic()+60)
         if self.cloud is not None:self.cloud.answer(cid,result)
         else:self.send(dict(id=cid,result=result))
     def review(self):

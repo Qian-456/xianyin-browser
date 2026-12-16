@@ -80,12 +80,19 @@ def controls(w,raw):
     return {k:v for k,v in dict(fields=fields[:450],choices=choices[:250],
         links=' / '.join(n for _,n in labels[:35])[:520]).items() if v}
 
+from pathlib import Path
+STRUCTURE=(Path(__file__).parent/'chrome'/'structure.js').read_text(encoding='utf8')
+def structure(command=None):
+    return '('+STRUCTURE+' )('+json.dumps(command)+')'
+
 def inspect(w,reply):
     def render(raw):
-        data=controls(w,raw)
-        names={'fields':'字段','choices':'候选或日期','links':'链接'}
+        if not raw:return reply('没有可用控件。')
+        data=controls(w,raw[:3])
+        if len(raw)>3 and raw[3]:data={'structure':raw[3],**data}
+        names={'structure':'结构','fields':'字段','choices':'候选或日期','links':'链接'}
         reply('\n\n'.join(names[k]+' · '+s for k,s in data.items()) or '没有可用控件。')
-    w.js('['+PRIORITY_LINKS+','+fc.JS+'({}).msg,'+CHOICES+']',render)
+    w.js('['+PRIORITY_LINKS+','+fc.JS+'({}).msg,'+CHOICES+','+structure()+']',render)
 def check(w,reply,left=5):
     def done(s):
         if s=='empty' and left:QTimer.singleShot(300,lambda:check(w,reply,left-1))

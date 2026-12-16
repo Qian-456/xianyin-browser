@@ -27,3 +27,7 @@
 本页记录源码仓库的来源。若发布含第三方库、模型或运行时的安装包，应按实际打包版本另行核对并附上所需的许可、版权声明、NOTICE 及其他材料。
 
 详见[第三方材料与依赖声明](THIRD_PARTY_NOTICES.md)。发布前执行 `python check_notices.py`，另用 `python check_notices.py 源码包.zip` 核对实际交付文件。
+
+## Chrome 页面结构
+
+感谢 [GoogleChrome/chrome-extensions-samples 的 Native Messaging 示例](https://github.com/GoogleChrome/chrome-extensions-samples/tree/main/api-samples/nativeMessaging) 和 Chromium Authors。参考了 [Python 主机示例](https://github.com/GoogleChrome/chrome-extensions-samples/blob/main/api-samples/nativeMessaging/host/native-messaging-example-host) 的 Windows 二进制管道和长度帧协议。仓库根目录为 [Apache-2.0](https://github.com/GoogleChrome/chrome-extensions-samples/blob/main/LICENSE)，该示例文件头另注明 BSD-style。本仓库按 [Chrome 官方协议](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging) 独立实现，未打包示例源码。桌面进程通信复用已有开源 Qt for Python 的 QLocalServer、QLocalSocket，许可见 [Qt for Python 说明](https://doc.qt.io/qtforpython-6/licenses.html)。扩展与内置浏览器直接共用 chrome/structure.js。
