@@ -1,7 +1,7 @@
 import os
 from PySide6.QtCore import Qt,QProcess,QSettings
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,
-    QLineEdit,QDialog,QFormLayout,QDialogButtonBox)
+    QLineEdit,QCheckBox,QDialog,QFormLayout,QDialogButtonBox)
 from voice import Voice
 from planning_model import api_key
 from qwen_live import Live,MODEL,endpoint
@@ -38,6 +38,9 @@ class Calls(QWidget):
     def key(self):
         # Resolve again at dial time so rotating the local key needs no restart.
         return api_key(self._session_key, self.settings.value('dashscopeConfig',''))
+
+    def direct_voice(self):
+        return self.settings.value('qwenDirect',False,type=bool)
 
     def isq(self):return self.provider.currentIndex()==0
     def choose(self,*_):
@@ -83,11 +86,14 @@ class Calls(QWidget):
         d=QDialog(self);d.setWindowTitle('千问实时语音 · 北京');d.setMinimumWidth(460)
         form=QFormLayout(d)
         form.addRow('模型',QLabel(MODEL))
+        direct=QCheckBox('语音直连阿里云，不使用系统代理')
+        direct.setChecked(self.direct_voice())
+        form.addRow('连接方式',direct)
         workspace=QLineEdit(self.workspace);workspace.setPlaceholderText('选填，留空试用北京公共连接')
         token=QLineEdit();token.setEchoMode(QLineEdit.Password)
         token.setPlaceholderText('留空沿用当前密钥' if self.key else '百炼 API Key')
         form.addRow('业务空间 ID',workspace);form.addRow('API Key',token)
-        form.addRow(QLabel('手动输入的密钥仅本次有效。留空复用已有配置。\n语音直连阿里云百炼，网页字段须单独确认。建议戴耳机。'))
+        form.addRow(QLabel('手动输入的密钥仅本次有效。留空复用已有配置。\n语音发送至阿里云百炼，网页字段须单独确认。建议戴耳机。'))
         msg=QLabel();msg.setStyleSheet('color:#ab4325');form.addRow(msg)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText('保存配置');buttons.button(QDialogButtonBox.Cancel).setText('取消')
@@ -99,6 +105,7 @@ class Calls(QWidget):
             if len(key)<8 or not key.isascii() or not key.isprintable() or ' ' in key:
                 msg.setText('请填写有效的百炼 API Key');return
             self.workspace=workspace.text().strip();self._session_key=token.text().strip() or self._session_key
+            self.settings.setValue('qwenDirect',direct.isChecked())
             self.settings.setValue('workspace',self.workspace);d.accept()
         buttons.accepted.connect(save)
         ok=d.exec()==QDialog.Accepted;token.clear();d.deleteLater()
@@ -110,7 +117,7 @@ class Calls(QWidget):
             key=self.key
             if not key:
                 self.configure();return
-            try:self.q.open(self.workspace,key)
+            try:self.q.open(self.workspace,key,direct=self.direct_voice())
             except ValueError as e:self.info.setText(str(e))
             self.sync()
         elif self.voice.ready and not self.signed:self.voice.send(dict(command='login'))
