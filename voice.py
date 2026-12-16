@@ -162,7 +162,7 @@ class Voice(QObject):
                 self.clear()
                 self.deliver(cid,dict(status=status,controls=s[:1300],
                     hint='仅根据新控件修正。重名请询问，已写入或被重置时不要重复操作。'))
-            return nav.inspect(self.w,fresh)
+            return self.safe_inspect(cid,fresh)
         if name=='browser_follow':
             def navigate(u):
                 if self.request!=cid or self.gen!=self.w.gen:return
@@ -176,8 +176,10 @@ class Voice(QObject):
                     if self.request!=cid:return
                     if not self.w.assistant.auto.isChecked():return finish('denied')
                     self.clear();self.deliver(cid,dict(status='ok',controls=s[:1300]))
-                return nav.inspect(self.w,inspected)
-            return nav.inspect(self.w,lambda s:setattr(self,'body',s) if self.request==cid else None)
+                return self.safe_inspect(cid,inspected)
+            def preview(s):
+                if self.request==cid:self.body=s
+            return self.check_share(cid,lambda:nav.inspect(self.w,preview))
         if name=='browser_control':
             player=self.w.assistant.player
             if t.strip() in ('暂停2048','停止2048','暂停','停止'):
@@ -203,6 +205,10 @@ class Voice(QObject):
         from web_actions import read,scan_rule
         if self.request or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy',rows=[]))
         self.request=cid;self.body=None;self.limit=time.monotonic()+39
+        self.gen=self.w.gen
+        self.timer.start()
+        self.check_share(cid,lambda:self.read_snapshot(cid,read,scan_rule))
+    def read_snapshot(self,cid,read,scan_rule):
         self.w.watch.setChecked(False)
         rule=scan_rule(self.w)
         self.scanned=bool(rule)
@@ -222,29 +228,81 @@ class Voice(QObject):
         if time.monotonic()>self.limit:return self.reply('expired')
         if self.loading:return
         if self.gen!=self.w.gen:return self.reply('expired')
-        if self.w.busy or self.dialog or self.body is None:return
+        if self.dialog:
+            if time.monotonic()>=self.next_review:
+                self.next_review=time.monotonic()+1.25
+                self.check_share(self.request,lambda:None)
+            return
+        if self.w.busy or self.body is None:return
         rows=[dict(label=r['label'][:45],value=r['value'][:80]) for r in self.w.rows if r['ok']][:8] if self.scanned else []
         if not rows and not self.body:return self.reply('no_visible_text')
         dest='千问' if self.cloud is not None else 'OpenAI'
         text=self.body+'\n\n'+'\n'.join(r['label']+'    '+r['value'] for r in rows)
-        self.confirm('本次将以下网页内容发给'+dest+'？',text,'仅发送这一次',lambda:self.reply('ok',rows))
-    def confirm(self,title,text,yes,accept):
-        from PySide6.QtWidgets import QDialog,QVBoxLayout,QPlainTextEdit,QDialogButtonBox,QLabel
-        d=QDialog(self.w);self.dialog=d;d.setWindowTitle('弦音 · '+title);d.resize(530,355)
-        box=QVBoxLayout(d);box.addWidget(QLabel(title))
-        area=QPlainTextEdit();area.setReadOnly(True);area.setPlainText(text);box.addWidget(area)
-        buttons=QDialogButtonBox(QDialogButtonBox.Yes|QDialogButtonBox.No);box.addWidget(buttons)
-        buttons.button(QDialogButtonBox.Yes).setText(yes)
-        no=buttons.button(QDialogButtonBox.No);no.setText('取消');no.setDefault(True);no.setFocus()
-        buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject)
-        def answer(code):
-            if self.dialog is not d:return
-            self.dialog=None
-            if code==QDialog.Accepted and self.gen==self.w.gen and time.monotonic()<self.limit:accept()
-            else:self.reply('denied')
-            d.deleteLater()
-        d.finished.connect(answer);d.open();d.raise_();d.activateWindow()
+        cid=self.request
+        body=self.body
+        self.body=None
+        def show():
+            self.body=body
+            self.confirm('仅本次共享网页内容给'+dest+'？',text,'仅发送这一次',lambda:self.reply('ok',rows))
+        self.check_share(cid,show)
+    def safe_inspect(self,cid,callback):
+        import navigation
+        def checked(text):
+            if self.request==cid:
+                self.check_share(cid,lambda:callback(text))
+        self.check_share(cid,lambda:navigation.inspect(self.w,checked))
 
+    def check_share(self,cid,ready):
+        from replanner import PROBE,MESSAGES
+        view=self.w.web
+        def checked(data):
+            if self.request!=cid:return
+            if self.gen!=self.w.gen or view is not self.w.web or time.monotonic()>=self.limit:
+                return self.reply('expired')
+            if self.w.replan.held:return self.reply('blocked')
+            state=(data or {}).get('state')
+            if state in MESSAGES:
+                self.clear()
+                self.w.replan.pause(view,state)
+                return self.deliver(cid,dict(status='waiting_for_user' if state!='denied' else 'blocked',reason=state))
+            page=view.page() if hasattr(view,'page') else view
+            if not data or state or page.isLoading():return self.reply('no_visible_text')
+            ready()
+        self.w.js(PROBE,checked)
+
+    def confirm(self,title,text,yes,accept):
+        from PySide6.QtWidgets import QFrame,QVBoxLayout,QPlainTextEdit,QDialogButtonBox,QLabel
+        a=self.w.assistant
+        if a.desktop.confirm_loop is not None:return self.reply('busy')
+        if a.side.isHidden():a.toggle()
+        a.tabs.setCurrentWidget(a)
+        card=QFrame(a)
+        card.setObjectName('webApproval')
+        self.next_review=time.monotonic()+1.25
+        self.dialog=card
+        box=QVBoxLayout(card)
+        header=QLabel(title)
+        header.setWordWrap(True)
+        box.addWidget(header)
+        area=QPlainTextEdit()
+        area.setReadOnly(True)
+        area.setPlainText(text)
+        area.setMaximumHeight(130)
+        box.addWidget(area)
+        buttons=QDialogButtonBox(QDialogButtonBox.Yes|QDialogButtonBox.No)
+        box.addWidget(buttons)
+        buttons.button(QDialogButtonBox.Yes).setText(yes)
+        buttons.button(QDialogButtonBox.No).setText('取消')
+        def answer(ok):
+            if self.dialog is not card or not buttons.isEnabled():return
+            buttons.setEnabled(False)
+            if not ok:return self.reply('denied')
+            self.check_share(self.request,lambda:accept() if self.dialog is card else None)
+        buttons.accepted.connect(lambda:answer(True))
+        buttons.rejected.connect(lambda:answer(False))
+        a.layout().insertWidget(a.layout().indexOf(a.composer),card)
+        card.show()
+        self.info.setText('等待确认 · 尚未发送网页内容')
 
     def clear(self):
         self.route=None

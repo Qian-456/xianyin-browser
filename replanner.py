@@ -21,6 +21,9 @@ PROBE = r"""(() => {
     const any = s => [...document.querySelectorAll(s)].some(vis);
     if (/access denied|you don.t have (?:permission|access)|request blocked|拒绝访问|禁止访问|访问受限/.test(t))
         return {state:'denied'};
+    if (/please solve (?:the |this )?challenge(?: below)? to continue|complete (?:the |this )?(?:security )?challenge to continue|请完成下方验证以继续/.test(t)
+            || any('iframe[src*="captcha" i],iframe[title*="challenge" i],input[name*="captcha" i]'))
+        return {state:'challenge'};
     if (/performing security verification|security check required|verify (?:that )?you(?:.re| are) (?:a )?(?:human|not a robot)|unusual traffic|just a moment\.{3}|请完成.{0,8}验证|人机验证|安全验证|验证码验证|滑动验证|正在验证您/.test(t))
         return {state:'challenge'};
     if (any('input[type=password],input[autocomplete=one-time-code]') || /^(sign in|log in|登录|请登录)(\s*[-|]|$)/i.test(document.title.trim()))

@@ -73,6 +73,43 @@ try:
             a.play_cue(kind)
         output.assert_not_called()
         synth.assert_not_called()
+    from PySide6.QtWidgets import QDialogButtonBox,QApplication
+    def preview():
+        voice.tool('preview','browser_inspect','')
+        waitfor(lambda:voice.dialog is not None)
+        assert voice.dialog.objectName()=='webApproval' and not QApplication.activeModalWidget()
+        return voice.dialog.findChild(QDialogButtonBox)
+    a.auto.setChecked(False)
+    preview().button(QDialogButtonBox.No).click()
+    assert received[-1][1]['status']=='denied' and not received[-1][1]['page']
+    preview().button(QDialogButtonBox.Yes).click()
+    waitfor(lambda:not voice.request)
+    assert received[-1][1]['status']=='ok' and received[-1][1]['page']
+    buttons=preview()
+    js(v,"document.body.innerHTML='<main>Please solve the challenge below to continue</main>'")
+    buttons.button(QDialogButtonBox.Yes).click()
+    waitfor(lambda:r.held=='challenge')
+    assert voice.dialog is None and 'page' not in received[-1][1]
+    r.cancel()
+    r.reset_page()
+    a.auto.setChecked(True)
+    voice.tool('auto','browser_inspect','')
+    waitfor(lambda:r.held=='challenge')
+    assert received[-1][1]['reason']=='challenge' and 'controls' not in received[-1][1]
+    assert voice.dialog is None
+    r.cancel()
+    r.reset_page()
+    a.auto.setChecked(False)
+    v.setUrl(QUrl(base+'/ok'))
+    waitfor(lambda:not v.page().isLoading() and v.url().path()=='/ok')
+    wait(350)
+    preview()
+    js(v,"document.body.innerHTML='<main>Please solve the challenge below to continue</main>'")
+    waitfor(lambda:r.held=='challenge' and voice.dialog is None)
+    assert not received[-1][1].get('page')
+    r.cancel()
+    r.reset_page()
+    print('inline web approval, dynamic challenge, stale preview, automatic control guard OK',flush=True)
     # Synthetic single-page challenge. No network action or model retry after user completion.
     with patch.object(a,'play_cue') as cue:
         v.setUrl(QUrl(base+'/pending'))
