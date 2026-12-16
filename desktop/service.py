@@ -8,7 +8,7 @@ import time
 
 from PySide6.QtCore import QObject, Signal, Slot, QStandardPaths, Qt
 from PySide6.QtGui import QPixmap
-from PySide6.QtWidgets import QFileDialog, QMessageBox, QLabel
+from PySide6.QtWidgets import QFileDialog, QLabel
 from . import native,costs
 from .engine import Action, MODES, Result, execute
 from .learning import SkillStore
@@ -76,6 +76,7 @@ class Service(QObject):
         self.stop = Event()
         self.busy = False
         self.closed = False
+        self.confirm_loop = None
         self.pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix="desktop")
         self.db = Path(QStandardPaths.writableLocation(QStandardPaths.AppLocalDataLocation))/'desktop_skills.sqlite'
         self.cost_file = self.db.with_name('desktop_operations.jsonl')
@@ -87,6 +88,8 @@ class Service(QObject):
         self.a.say(text,speak=False)
 
     def cancel(self):
+        if self.confirm_loop is not None:
+            self.confirm_loop.quit()
         if self.busy and not self.stop.is_set():
             self.stop.set()
             if not self.closed:
@@ -168,9 +171,53 @@ class Service(QObject):
             self.say(str(output)[:1800] or '未发现可读内容。')
 
     def confirm(self,prompt):
+        from PySide6.QtCore import QEventLoop,QTimer
+        from PySide6.QtWidgets import QFrame,QVBoxLayout,QHBoxLayout,QPushButton,QPlainTextEdit
+        if self.closed or self.confirm_loop is not None:
+            return False
         with costs.step('confirm',tool=False):
-            ok = QMessageBox.question(self.a,"弦音 · 本机操作",prompt,
-                    QMessageBox.Yes|QMessageBox.No,QMessageBox.No)==QMessageBox.Yes
+            a=self.a
+            if a.side.isHidden():
+                a.toggle()
+            a.tabs.setCurrentWidget(a)
+            card=QFrame(a)
+            card.setObjectName('localApproval')
+            box=QVBoxLayout(card)
+            box.addWidget(QLabel('本机操作 · 等待确认'))
+            detail=QPlainTextEdit()
+            detail.setReadOnly(True)
+            detail.setPlainText(prompt)
+            detail.setMaximumHeight(112)
+            box.addWidget(detail)
+            buttons=QHBoxLayout()
+            box.addLayout(buttons)
+            loop=QEventLoop(card)
+            self.confirm_loop=loop
+            accepted=False
+            def choose(value):
+                nonlocal accepted
+                accepted=value==1
+                loop.exit(value)
+            for name,code in [('取消',0),('允许这一次',1)]:
+                button=QPushButton(name)
+                button.setAutoDefault(False)
+                button.clicked.connect(lambda checked=False,value=code:choose(value))
+                buttons.addWidget(button)
+            timer=QTimer(card)
+            timer.setSingleShot(True)
+            timer.timeout.connect(loop.quit)
+            timer.start(60000)
+            layout=a.layout()
+            layout.insertWidget(layout.indexOf(a.composer),card)
+            card.show()
+            try:
+                ok=loop.exec()==1 and accepted and not self.closed and not self.busy
+            finally:
+                self.confirm_loop=None
+                timer.stop()
+                card.hide()
+                layout.removeWidget(card)
+                card.deleteLater()
         if not ok:
             costs.status('cancelled')
         return ok
@@ -335,6 +382,8 @@ class Service(QObject):
         self.submit(lambda stop:self.writer.run(plan,folder,stop))
 
     def command(self,cmd,spoken=False):
+        if self.confirm_loop is not None:
+            return self.say("请先处理上一个本机操作。")
         start,self.route_at = self.route_at,None
         if isinstance(cmd,str) and cmd in ('成本','操作成本'):
             return self.say(costs.recent(self.cost_file))

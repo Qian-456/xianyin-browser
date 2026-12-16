@@ -89,6 +89,8 @@ class Voice(QObject):
         from navigation import safe
         if self.request or self.w.replan.plan or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy'))
         sources=getattr(self.cloud,'sources',None)
+        if sources:
+            t=sources.search_target(t)
         if sources and sources.blocked:
             u=target(t,self.w.assistant.demo)
             if not sources.allowed(self.w.web,u,t):
@@ -111,6 +113,12 @@ class Voice(QObject):
         if sources:
             from voice_sources import site
             sources.requested=site(u.host())
+            if u.host() in ('www.baidu.com','www.bing.com') and u.hasQuery():
+                from PySide6.QtCore import QUrlQuery,QUrl
+                key='wd' if u.host()=='www.baidu.com' else 'q'
+                query=QUrlQuery(u).queryItemValue(key,QUrl.FullyDecoded)
+                if query:
+                    self.w.assistant.say('正在搜索「'+query[:160]+'」',speak=False)
         self.loading=True
         self.w.web.setUrl(u)
     def complete(self,cid,status):

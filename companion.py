@@ -291,6 +291,7 @@ class Assistant(QWidget):
     def spoken(self,role,text):
         if not text:return
         if role=='user':
+            self.say(text,user=True,speak=False)
             if self.w.replan.held:
                 if text.strip(' 。！!') in ('继续','我已处理','复查','验证完成'):self.w.replan.resume()
                 elif text.strip(' 。！!') in ('取消','停止','取消任务'):self.w.replan.cancel()

@@ -26,10 +26,29 @@ class VoiceSources:
 
     def reset(self):
         self.item = self.view = None
-        self.goal = self.requested = ''
+        self.goal = self.requested = self.query = ''
         self.blocked = set()
         self.remaining = 2
         self.handoff = False
+
+    def search_target(self,target):
+        match = re.fullmatch(r'((?:必应|百度)?\s*搜索\s+)(.+)',target.strip())
+        if not match:
+            return target
+        query = match[2].strip()
+        if self.blocked and self.query:
+            query = self.query
+        elif not self.blocked:
+            # Restore only a missing prefix of an explicit public search request.
+            goal = self.goal.strip(' 。！？!?')
+            direct = re.fullmatch(r'(?:请|帮我|麻烦|你|给我)*(?:搜索一下|搜索|搜一下|搜|查一下|查询)\s*(.+)',goal)
+            if direct and not PRIVATE.search(goal) and not PINNED.search(goal):
+                full = direct[1].strip()
+                if (len(query)>=2 and len(full)<=160 and full.endswith(query)
+                        and not re.search(r'[，。！？,;；?&#]',full)):
+                    query = full
+            self.query = query if not PRIVATE.search(query) else ''
+        return match[1]+query
 
     def blocked_result(self, view, reason):
         self.view = view
