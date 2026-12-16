@@ -1,12 +1,14 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。110 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 110 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。136 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 136 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
-在 PowerShell 的仓库根目录运行下面的命令。也可以用项目 Python 执行 `python -B xy.py` 加相同参数。目录缩进表示路径，逗号分隔同级叶子。list 只返回直接子项，help 与 --help 均可用，能力 search 仅预留。目录查询无需启动 Qt 或模型。
+在 PowerShell 的仓库根目录运行下面的命令。也可以用项目 Python 执行 `python -B xy.py` 加相同参数。目录缩进表示路径，逗号分隔同级叶子。list 只返回直接子项，help 与 --help 均可用，search 查本地命令。目录查询无需启动 Qt 或模型。
 
 ```powershell
+.\xy.cmd search 冻结首行
+.\xy.cmd search 按大小找文件 --limit 3
 .\xy.cmd list
 .\xy.cmd office list
 .\xy.cmd office ppt edit list
@@ -52,6 +54,8 @@
 ```text
 office
   ppt
+    image
+      insert, move, resize, align  C  图片插入、移动、缩放及水平对齐
     text
       read           T  按页读取 PPTX 文字
       replace        T  定位唯一匹配页，在副本替换文字
@@ -60,12 +64,16 @@ office
       content        C  修改正文占位符 (pptx_edit / content)
       table-row      C  替换整行单元格文字 (pptx_edit / table_row)
   sheet
+    xlsx
+      read, write, freeze, sort, filter  C  单元格与简单表操作
     ods
       read           T  读取支持的 ODS 工作表与行
       replace        T  在副本中单次替换
     report
       from-csv       C,T  按列分组、金额汇总、可选最低值，生成 ODS 明细与汇总 (csv_report)
   doc
+    docx
+      font, paragraph, heading  C  正文段落字体、对齐及标题级别
     odt
       read           T  读取支持的 ODT 段落
       replace        T  在副本中单次替换
@@ -82,16 +90,21 @@ office
 ```
 
 - **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。text 仅接受弦音简版结构，edit 使用 python-pptx 处理受支持的实际文稿。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
-- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 当前是转换输出或 PDF 转换输入，不能推断支持任意 Excel 单元格编辑、公式重算、排序或图表。CSV 汇总应回读明细、组数与总额。
+- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 基础编辑见下文，不支持公式重算、图表生成。CSV 汇总应回读明细、组数与总额。
 - **应用依赖** 见 [WPS 指令](desktop/wps_intent.py)、[文字执行](desktop/wps_writer.py)、[组件分发](desktop/feature_run.py)。export 依赖本机 LibreOffice。打开组件、完成文件写入、渲染保真分别核验。文件格式转换只在 export 注册一次。
 
 ## web · 浏览器
 
 ```text
 web
+  search
+    results  W  当前页标题链接候选
+  element
+    locate, click  W  屏幕定位、确认点击普通按钮
   tab
     new, switch, close, restore  W  新建、切换、关闭、恢复标签页
   page
+    extract, wait, verify  W  提取、等待与检查可见文字
     open, query                  W  打开安全网址、发起站点或公开搜索
     inspect, read                W  页面观察、按字段规则读取
     find, scroll                 W  页内查找、上下翻页
@@ -124,6 +137,7 @@ web
 
 ```text
 file
+  find, rename, batch, undo  C  搜索排序、改名、批量加前缀和撤回
   inspect                          C  空 actions 返回目录状态，含 ZIP 成员摘要
   mkdir, write-text                C  新目录、新 TXT (mkdir, write_text)
   copy, move                       C  工作区内复制、移动 (copy, move)
@@ -137,6 +151,8 @@ file
     pack                           C,T  打包新 ZIP (zip)
     inspect                        T  检查压缩包
 desktop
+  guide
+    circle, arrow, highlight, clear  W  屏幕提示和清除
   app
     version, interfaces            D  查询已识别应用的版本和接口
     launch, switch, close          D  启动、切换、显式请求关闭
@@ -200,3 +216,21 @@ assistant
 ```
 
 邮件备份用 file mail backup，--files 传 EML 相对路径的 JSON 数组，--dst 指定新 ZIP。最多 300 封共 64 MB。图片用已有 Pillow，输出静态 RGBA PNG，去除元数据。两种配置最多 2 MB，VLC 要求唯一对应行，VS Code 仅严格 JSON 且会重新排版。四项只核验副本，不安装应用、不写入活动配置、不验证界面。可用 python -B -m unittest test_xy_apps 复测。
+
+## 快速查找与四类操作
+
+窗口顶部「查找操作」或 Ctrl+Shift+K 打开本地目录。输入关键词查看参数并复制帮助命令。检索只匹配目录、路径与常用别名，不执行操作。xy search 默认显示前五项，可用 --limit 1 到 20。连续查询优先用窗口或同一进程。
+
+在仓库根目录运行以下示例，文件名相对隔离目录 work。办公操作使用可信的小型文件，输出新副本。按页、段落及图片编号均从 1 开始。检查目标属性不保证复杂排版保真。
+
+~~~powershell
+.\xy.cmd file find --root work --query .xlsx --order size --limit 10
+.\xy.cmd office sheet xlsx freeze --root work --src a.xlsx --dst b.xlsx --sheet Sheet1
+.\xy.cmd office doc docx font --root work --src a.docx --dst b.docx --index 1 --font 黑体 --size 16
+.\xy.cmd office ppt image align --root work --src a.pptx --dst b.pptx --slide 1 --index 1 --align center
+~~~
+
+- file find 支持本地修改日 YYYY-MM-DD、文件名子串、大小或时间降序，最多遍历 300 项。batch 只在原目录给文件加前缀。保存返回的 receipt 数组，用 file undo --root work --receipt 传回 JSON。中途失败时只记录已改名项，文件变动后停止撤回。
+- XLSX 写入将普通数字解析为数值，拒绝以等号开头的内容。排序和筛选限简单表，首行为表头，列用字母。筛选隐藏未命中行，排序要求数据行无样式。Word 操作按正文段落定位，PPT 操作按单页普通图片序号定位。
+- 会话内可依次发送 ["web","element","locate","--name","下载"] 和 ["desktop","guide","circle","--x","300","--y","200","--text","点这里"]，示例坐标需换成返回的全局逻辑坐标。标记十秒消失，界面移动后重新定位。
+- web search results 返回当前页前 30 个符合条件的 HTTPS 候选链接，可能包含导航。web element click 仅对唯一且无遮挡的非表单 button[type=button] 弹窗确认，之后用 web page verify 或 wait 核对预期文字。wait 最多等待十秒。以上会话命令没有自动注册为实时语音工具。

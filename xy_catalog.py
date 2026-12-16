@@ -108,7 +108,7 @@ group('web.page','页面',[
 group('web.link','链接',[('enumerate','列出链接',''),('follow','打开匹配链接','name')])
 group('web.form','表单控件',[
     ('inspect','查看控件',''), ('filters','查看筛选项',''),
-    ('fill','填写日期、数字或搜索字段，需窗口确认','field value'), ('select','选择单选下拉项，需窗口确认','field value'),
+    ('fill','填写文本、日期、数字或搜索字段，需窗口确认','field value'), ('select','选择单选下拉项，需窗口确认','field value'),
     ('batch','批量填写','fields'), ('filter','设置筛选','fields'),
     ('candidate','点选候选','name'), ('date','点选日期','date'),
     ('verify','复用表单回读检查预期值','fields')
@@ -155,7 +155,45 @@ group('assistant.calc','本地计算',[
     ('interval','间隔，例如 2027-01-01 2027-01-08','text')
 ],local=True,check='返回计算结果')
 
-HINTS = dict(width='目标宽度 1–8192 像素',root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
+group('file','文件管理',[
+    ('find','按文件名与本地修改日期查找，可按大小排序','query? date? order? limit?','返回相对路径、字节和本地时间'),
+    ('rename','同目录改名','src dst','核对文件身份'),
+    ('batch','批量给文件加前缀，返回撤回清单','files prefix','逐项核对身份'),
+    ('undo','凭 batch 的 receipt 撤回改名','receipt','核对身份、时间、大小及原名空闲')
+],local=True)
+group('office.sheet.xlsx','Excel 工作表',[
+    ('read','读取单元格','src sheet cell'),
+    ('write','写入文字或数字','src dst sheet cell value'),
+    ('freeze','冻结首行','src dst sheet'),
+    ('sort','按列排序简单数据表，保留表头，仅无格式数据行','src dst sheet column order'),
+    ('filter','按列精确匹配，隐藏不匹配行','src dst sheet column value')
+],local=True,dep='openpyxl',check='读取原值或重开副本核对目标')
+group('office.doc.docx','Word 正文段落',[
+    ('font','设置段落字体与磅值','src dst index font size'),
+    ('paragraph','设置段落对齐','src dst index align'),
+    ('heading','指定标题级别','src dst index level')
+],local=True,dep='docx',check='重开核对段落属性和正文')
+group('office.ppt.image','PPT 图片，尺寸单位毫米',[
+    ('insert','插入图片并等比缩放','src dst slide image x y mm'),
+    ('move','移动图片','src dst slide index x y'),
+    ('resize','按宽度等比缩放','src dst slide index mm'),
+    ('align','相对幻灯片水平对齐','src dst slide index align')
+],local=True,dep='pptx',check='重开检查图片位置尺寸')
+group('web.search','当前页搜索结果',[('results','按页面顺序提取 HTTPS 标题链接','query?','当前页候选，不保证相关性')])
+group('web.element','网页控件',[('locate','定位唯一可见的链接、按钮或字段','name','返回屏幕逻辑坐标，页面变化后需重取'),('click','确认后点击唯一可见的普通按钮','name','仅报告派发，不保证业务完成')])
+group('web.page','页面',[
+    ('extract','提取可见正文或筛选匹配行','query?','当前页文本，最多 8000 字'),
+    ('wait','等待正文含目标文本，最长 10 秒','text','回读是否出现'),
+    ('verify','检查正文是否含目标文本','text','回读是否出现')
+])
+group('desktop.guide','屏幕提示',[
+    (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
+    [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
+]+[('clear','清除提示','','关闭提示层')])
+HINTS = dict(sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
+             limit='1–300',prefix='文件名前缀',receipt='batch 返回的 JSON 数组',
+             align='left/center/right',level='1–9',font='字体名',size='字号 1–200 磅',
+             image='相对图片路径',x='横坐标',y='纵坐标',mm='宽度，毫米',width='目标宽度 1–8192 像素',root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
              slide='页码，从 1 起',style_from='参考标题页码，从 1 起',row='行号，从 1 起',
              table='表序号，从 1 起',index='序号，从 1 起',line='行号，从 1 起',
              values='JSON 字符串数组，每列一个值',files='JSON 相对路径数组',
@@ -165,7 +203,7 @@ HINTS = dict(width='目标宽度 1–8192 像素',root='隔离单写者目录',s
              group_by='分组列名',amount='金额列名',minimum='最低金额',old='原文',new='替换文本',
              app='已支持的应用名',feature='功能名',field='字段名',value='字段值',text='文本',
              source='GitHub 仓库地址、arXiv 编号或 JOSS DOI',url='HTTPS 地址',date='日期',
-             query='公开关键词',command='现有演示指令',name='目标名称')
+             query='关键词',command='现有演示指令',name='目标名称')
 
 
 def describe(path, active, group=False, brief=False):
@@ -184,7 +222,7 @@ def describe(path, active, group=False, brief=False):
     status = 'ready'
     if spec.mode == 'session' and not active:
         status = 'session_required'
-    elif spec.dependency in ('pptx','PIL') and not find_spec(spec.dependency):
+    elif spec.dependency in ('pptx','PIL','openpyxl','docx') and not find_spec(spec.dependency):
         status = 'missing_dependency'
     elif spec.dependency == 'LibreOffice' and not (
             Path(os.environ.get('ProgramFiles','C:/Program Files'))/'LibreOffice/program/soffice.com').is_file():

@@ -11,6 +11,9 @@ def emit(data):
 
 
 def run(argv, window=None, reply=emit, submit=None):
+    if argv[:1] == ['search']:
+        from xy_search import search
+        return search(argv[1:],window is not None)
     if argv == ['session']:
         if window is not None:
             raise ValueError('已在会话内')
@@ -28,7 +31,7 @@ def run(argv, window=None, reply=emit, submit=None):
     if key in GROUPS and (not args or args == ['list'] or help_requested):
         result = describe(key, window is not None, group=True)
         if help_requested or not key:
-            result['usage'] = 'xy [分组...] list | xy 路径 --help | xy session (交互窗口，输入 JSON 字符串数组)'
+            result['usage'] = 'xy search 关键词 | xy [分组...] list | xy 路径 --help | xy session (交互窗口，输入 JSON 字符串数组)'
         return result
     if key not in COMMANDS:
         raise ValueError('未知路径，请在上级使用 list')

@@ -66,10 +66,16 @@ def execute(key, options):
     root = root.resolve(strict=True)
     if not root.is_dir():
         raise ValueError('需要隔离目录')
+    if key in ('file.find','file.batch','file.undo','file.rename'):
+        from xy_files import manage
+        return manage(root, leaf, args)
     src = local(root, args.pop('src')) if 'src' in args else None
     dst = local(root, args.pop('dst')) if 'dst' in args else None
     if dst and dst.exists():
         raise FileExistsError(dst.name)
+    if key == 'office.sheet.xlsx.read':
+        from xy_office import read_cell
+        return dict(status='ok', data=read_cell(src,args))
     if not dst:
         return dict(status='ok', data=read(key, root, src))
     try:
@@ -96,6 +102,9 @@ def read(key, root, src):
 
 
 def write(key, root, src, dst, args):
+    if key.startswith(('office.sheet.xlsx.', 'office.doc.docx.', 'office.ppt.image.')):
+        from xy_office import change
+        return change(key,root,src,dst,args), {}
     if key == 'media.image.resize':
         from xy_apps import resize
         return resize(src, dst, int(args['width']))

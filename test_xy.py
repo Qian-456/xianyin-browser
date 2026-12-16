@@ -110,6 +110,9 @@ class CLITests(unittest.TestCase):
     def test_session_commands(self):
         from xy_session import desktop
         for path, spec in COMMANDS.items():
+            if path.startswith('desktop.guide.'):
+                # Qt overlay operations bypass the text parser. See check_xy_web.
+                continue
             if spec.mode=='session' and path.startswith(('office.','desktop.','file.')):
                 args = dict(app='WPS',component='表格',name='abc',text='abc',line=1,index=1,feature='设置')
                 p = {opt:args[opt] for opt in spec.options if not opt.endswith('?')}

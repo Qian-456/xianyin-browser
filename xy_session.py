@@ -143,6 +143,9 @@ def dispatch(w, key, p, reply):
         elif a.v.active:
             a.v.voice.send(dict(command='hangup'))
         return requested
+    if key == 'desktop.guide.clear':
+        from xy_guide import show
+        return show(w,leaf,p)
     if (a.desktop.busy or w.busy or a.v.voice.request or a.manual.busy or a.player.active
             or getattr(w,'cli_pending',None) or a.pending is not None):
         return dict(status='blocked', reason='busy')
@@ -150,6 +153,9 @@ def dispatch(w, key, p, reply):
         return dict(status='blocked',reason='waiting_for_user')
     if any(not str(v).strip() for v in p.values()):
         raise ValueError('参数不能为空')
+    if key.startswith('desktop.guide.'):
+        from xy_guide import show
+        return show(w,leaf,p)
     if key.startswith(('desktop.','office.')) or key=='file.open':
         cmd = desktop(key, p)
         if cmd is None:
@@ -235,7 +241,7 @@ def browser(w, key, p, reply):
         status = 'observed'
         if not valid():
             status, message = 'unverified', '页面已变化'
-        elif str(message).startswith('已核对'):
+        elif key != 'web.page.extract' and str(message).startswith('已核对'):
             status = 'verified'
         elif key.startswith('web.form.') and leaf not in ('inspect','filters'):
             status = 'unverified'
@@ -250,7 +256,10 @@ def browser(w, key, p, reply):
     w.cli_cancel = lambda: expire('已打断，请核对已发生的变化')
     QTimer.singleShot(30000,expire)
     try:
-        if key=='web.page.inspect':
+        if key in ('web.search.results','web.element.locate','web.element.click','web.page.extract','web.page.wait','web.page.verify'):
+            from xy_web import action
+            action(w,view,leaf,p,valid,finish,expire)
+        elif key=='web.page.inspect':
             navigation.observe(w,finish)
         elif key=='web.link.follow':
             def follow(url):

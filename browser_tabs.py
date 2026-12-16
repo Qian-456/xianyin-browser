@@ -24,6 +24,10 @@ class Pages:
             b=QPushButton(s);b.setCursor(Qt.PointingHandCursor);b.setToolTip(tip);b.setAccessibleName(tip);b.clicked.connect(lambda:fn());h.addWidget(b);return b
         h=row('tabrow');h.addWidget(t)
         btn(h,'＋',self.add,'新建标签页  Ctrl+T');h.addStretch(1)
+        def lookup():
+            from xy_finder import open_finder
+            open_finder(w)
+        self.lookup=btn(h,'查找操作',lookup,'查找本地操作  Ctrl+Shift+K')
         btn(h,'弦音  ✧',lambda:w.assistant.toggle(),'切换 AI 助手  Alt+Shift+N').setObjectName('ask')
         h=row('bar')
         self.back=btn(h,'←',lambda:w.web.back(),'后退  Alt+←')
@@ -36,7 +40,7 @@ class Pages:
         self.external.hide()
         self.star=btn(h,'☆',self.mark,'收藏或取消收藏  Ctrl+D')
         self.more=btn(h,'⋯',self.menu,'书签与更多操作')
-        for key,fn in [('Ctrl+T',self.add),('Ctrl+W',lambda:self.close(t.currentIndex())),('Ctrl+Shift+T',self.restore),
+        for key,fn in [('Ctrl+Shift+K',lookup),('Ctrl+T',self.add),('Ctrl+W',lambda:self.close(t.currentIndex())),('Ctrl+Shift+T',self.restore),
               ('Ctrl+L',self.focus),('Ctrl+D',self.mark),('Ctrl+R',lambda:w.web.reload()),('Alt+Left',lambda:w.web.back()),
               ('Alt+Right',lambda:w.web.forward()),('Ctrl+Tab',lambda:t.setCurrentIndex((t.currentIndex()+1)%t.count()))]:
             k=QShortcut(QKeySequence(key),w);k.activated.connect(fn);self.keys.append(k)

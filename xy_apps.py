@@ -10,10 +10,10 @@ SCENES = {
     'Thunderbird': ('file.mail file.zip', '邮箱同步、过滤规则、恢复到账号'),
     'VLC': ('file.settings.vlc media.inspect', '播放控制、重启后验证'),
     'VS Code': ('file.settings.vscode', 'JSONC、扩展、界面生效检查'),
-    'Writer': ('office.doc.odt office.export', '选区样式和版面检查'),
+    'Writer': ('office.doc.odt office.doc.docx office.export', '选区样式和版面检查'),
     'Calc': ('office.sheet office.export', '公式重算和单元格格式检查'),
     'Impress': ('office.ppt office.export', '复杂对象定位和渲染比对'),
-    '系统': ('file.inspect file.mkdir file.copy file.move file.write-text file.zip', '系统偏好设置'),
+    '系统': ('file.find file.rename file.batch file.undo file.inspect file.mkdir file.copy file.move file.write-text file.zip', '系统偏好设置'),
 }
 
 

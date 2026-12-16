@@ -22,6 +22,8 @@
 
 评测依赖另见 [基础清单](evaluation/requirements.txt) 和 [对比实验清单](evaluation/requirements-bc.txt)。[BU Bench](https://github.com/browser-use/benchmark) 与 [OSWorld](https://os-world.github.io/) 为外部评测资源。引用其名称不授予分发题库、环境、截图或第三方站点内容的权利。模型服务、系统字体及外部办公软件按各自条款使用。
 
+[openpyxl 3.1.5](https://pypi.org/project/openpyxl/3.1.5/)、其依赖 [et-xmlfile 2.0.0](https://pypi.org/project/et-xmlfile/2.0.0/) 及 [python-docx 1.2.0](https://pypi.org/project/python-docx/1.2.0/) 用于 xy_office.py 的 XLSX、DOCX 副本编辑。均为 MIT，使用未修改的外部包，未附带 wheel。分发安装包时保留各包许可及版权声明。
+
 ## 再分发检查
 
 1. 仅发布源码时，保留以上声明及文件内署名。运行 python check_notices.py 检查当前目录，或以源码 ZIP 路径为参数检查压缩包。检查只覆盖已登记材料。

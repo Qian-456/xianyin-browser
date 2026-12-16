@@ -22,6 +22,16 @@ def main():
                 return events[-1] if events else res
         raise AssertionError(path)
     wait(650)
+    w.pages.lookup.click()
+    finder = w.xy_finder
+    assert finder.isVisible()
+    finder.query.setText('冻结首行')
+    assert 'xy.cmd office sheet xlsx freeze' in finder.details.toPlainText()
+    finder.query.setText('xyz987654')
+    assert not finder.copy.isEnabled()
+    finder.query.setText('圈出按钮')
+    assert 'xy session' in finder.details.toPlainText()
+    finder.close()
     w.web.setHtml('<h1>Report</h1><input type="search" aria-label="City">'
                   '<select aria-label="Color"><option>Red</option><option>Blue</option></select>'
                   '<a href="https://example.com/">Example</a>')
@@ -35,6 +45,28 @@ def main():
         terminal.running.result(timeout=3)
         assert output.call_args.args[0]['date']=='2027-01-08'
         terminal.pool.shutdown()
+    assert call('web.search.results','--query','example')['data']==[
+        {'title':'Example','url':'https://example.com/'}]
+    assert 'Report' in call('web.page.extract','--query','report')['data']
+    assert call('web.page.verify','--text','missing')['status']=='unverified'
+    assert call('web.page.verify','--text','Report')['status']=='verified'
+    from live_web import js
+    from xy_guide import Guide
+    js(w.web,"document.body.insertAdjacentHTML('afterbegin','<button type=button onclick=\"this.innerText=123\">Go</button>')")
+    wait(80)
+    point = call('web.element.locate','--name','Go')['data']
+    for style in ('circle','arrow','highlight'):
+        assert call('desktop.guide.'+style,'--x',str(point['x']),'--y',str(point['y']),
+                    '--text','Go')['status']=='ok'
+        overlay = w.findChild(Guide)
+        assert overlay and not overlay.grab().isNull()
+    assert call('desktop.guide.clear')['status']=='ok'
+    assert not w.findChild(Guide)
+    with patch.object(QMessageBox,'exec',return_value=QMessageBox.No):
+        assert call('web.element.click','--name','Go')['status']=='unverified'
+    with patch.object(QMessageBox,'exec',return_value=QMessageBox.Yes):
+        assert call('web.element.click','--name','Go')['status']=='observed'
+    assert call('web.page.wait','--text','123')['status']=='verified'
     assert 'Example' in call('web.link.enumerate')['data']
     assert 'City' in call('web.form.filters')['data']
     with patch.object(QMessageBox,'exec',return_value=QMessageBox.No):
