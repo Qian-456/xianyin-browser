@@ -1,4 +1,5 @@
 """Qwen Omni 3.8 native voice transport for the desktop side panel."""
+import os
 import base64,json,re,uuid
 from PySide6.QtCore import QObject,QTimer,QUrl,Signal
 from PySide6.QtNetwork import QNetworkRequest,QNetworkProxy
@@ -89,8 +90,13 @@ class Live(QObject):
         self.pending=None;self.seen=set();self.ignore=False;self.transcript='';self.created=False
         from voice_sources import VoiceSources
         self.sources=VoiceSources()
+        self.stream=None
+        if os.getenv('XIANYIN_STREAM_TOOLS')=='1':
+            from stream_dispatch import Stream
+            self.stream=Stream(self)
     def open(self,workspace,key,*,direct=False):
         if self.ws is not None:return
+        if self.stream:self.stream.reset()
         self.sources.reset()
         url=endpoint(workspace)
         if not re.fullmatch(r'[\x21-\x7e]{8,512}',key):raise ValueError('请填写本人的百炼 API Key。')
@@ -114,6 +120,7 @@ class Live(QObject):
         except RuntimeError as e:self.close('音频异常，已挂断。请检查输入和输出设备。')
         except (ValueError,TypeError,KeyError,AttributeError):self.close('收到无法识别的千问事件，已挂断。')
     def cut(self):
+        if self.stream:self.stream.reset()
         self.sources.reset()
         self.ignore=True;self.transcript='';self.caption.emit('')
         if self.audio:self.audio.interrupt()
@@ -133,6 +140,7 @@ class Live(QObject):
             self.guard.stop();self.audio=Audio(self);self.audio.start()
             self.active=True;self.state.emit('通话中 · 正在听');return
         if not self.active:return
+        if self.stream and self.stream.event(e):return
         if t=='conversation.item.input_audio_transcription.completed' and e.get('transcript'):
             if self.sources.item and e.get('item_id')==self.sources.item:
                 self.sources.goal=str(e['transcript'])
@@ -158,29 +166,35 @@ class Live(QObject):
             if not calls:
                 self.state.emit('通话中 · 可以继续说话');return
             for item in calls:
-                cid=item.get('call_id')
-                if not isinstance(cid,str) or not cid or cid in self.seen:continue
-                self.seen.add(cid)
-                if item.get('name')=='end_call':return self.close('已挂断')
-                if item.get('name') in ('local_calc','browser_open','browser_control','browser_inspect','browser_follow') and not self.pending:
-                    try:args=item.get('arguments',{});args=json.loads(args) if isinstance(args,str) else args
-                    except (TypeError,ValueError):args={}
-                    self.pending=cid
-                    target=str(args.get('target','')) if isinstance(args,dict) else ''
-                    if len(target)>400:
-                        self.answer(cid,dict(status='invalid_arguments'))
-                    elif item['name']=='browser_open':self.navigate.emit(cid,target)
-                    else:self.tool.emit(cid,item['name'],target)
-                    continue
-                if item.get('name')!='xunye_read_fields' or self.pending:
-                    self.output(cid,dict(status='denied',rows=[]));continue
-                self.pending=cid;self.state.emit('等待确认 · 尚未共享字段');self.read.emit(cid)
+                self.dispatch(item)
+                if not self.active:return
+    def dispatch(self,item):
+        cid=item.get('call_id')
+        if not isinstance(cid,str) or not cid or cid in self.seen:return
+        self.seen.add(cid)
+        if item.get('name')=='end_call':return self.close('已挂断')
+        if item.get('name') in ('local_calc','browser_open','browser_control','browser_inspect','browser_follow') and not self.pending:
+            try:args=item.get('arguments',{});args=json.loads(args) if isinstance(args,str) else args
+            except (TypeError,ValueError):args={}
+            self.pending=cid
+            target=str(args.get('target','')) if isinstance(args,dict) else ''
+            if len(target)>400:
+                self.answer(cid,dict(status='invalid_arguments'))
+            elif item['name']=='browser_open':self.navigate.emit(cid,target)
+            else:self.tool.emit(cid,item['name'],target)
+            return
+        if item.get('name')!='xunye_read_fields' or self.pending:
+            self.output(cid,dict(status='denied',rows=[]));return
+        self.pending=cid;self.state.emit('等待确认 · 尚未共享字段');self.read.emit(cid)
     def output(self,cid,result):
         self.send('conversation.item.create',item=dict(type='function_call_output',call_id=cid,output=json.dumps(result,ensure_ascii=False)))
     def answer(self,cid,result):
         if not self.active or cid!=self.pending:return
-        self.pending=None;self.output(cid,result);self.send('response.create')
+        self.pending=None
+        if self.stream:return self.stream.answer(cid,result)
+        self.output(cid,result);self.send('response.create')
     def close(self,reason='已挂断'):
+        if self.stream:self.stream.reset()
         self.sources.reset()
         self.guard.stop();self.active=False;self.pending=None;self.muted=False
         ws,self.ws=self.ws,None
