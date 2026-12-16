@@ -9,3 +9,5 @@ osworld/
 private*/
 实时语音对比/
 output/
+
+/chrome-host.local.*

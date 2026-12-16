@@ -171,7 +171,7 @@ class Pages:
         from form_controls import control
         if control(self.w,t,reply):return True
         if t=='重新规划帮助':
-            reply('查 NBA 比分 / 查美国电动车价格 / 公开搜索 主题。公开搜索先用百度，必要时改用必应，请勿输入私人信息。指定网站时只访问该站。');return True
+            reply('查 NBA 比分 / 查美国电动车价格 / 公开搜索 主题。普通搜索引擎可在设置中选择，请勿输入私人信息。指定网站时只访问该站。');return True
         if t in ('网页操作','操作帮助'):
             reply('查看网页控件 / 列出链接 / 打开链接 名称\n页内查找 关键词 / 向下翻页\n列出筛选项 / 筛选 车型=大型车，排序=价格从低到高\n点选候选 Dublin / 点选日期 下月10日\n收藏本页 / 保存为PDF / 恢复标签页');return True
         if t in ('新建标签页','新标签页'):self.add();reply('已打开新标签页。')

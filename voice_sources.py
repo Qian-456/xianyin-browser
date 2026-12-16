@@ -26,10 +26,35 @@ class VoiceSources:
 
     def reset(self):
         self.item = self.view = None
-        self.goal = self.requested = ''
+        self.last_search = None
+        self.goal = self.requested = self.query = ''
         self.blocked = set()
         self.remaining = 2
         self.handoff = False
+
+    def search_target(self,target):
+        match = re.fullmatch(r'((?:必应|百度|谷歌|(?i:google))?\s*搜索\s+)(.+)',target.strip())
+        if not match:
+            return target
+        from voice_continuation import terms
+        query = match[2].strip()
+        if '黑客松' in self.goal or ('黑克松' in self.goal and re.search('比赛|活动|赛事|报名',self.goal)):
+            query = terms(query)
+            if self.goal.strip(' 。？！')=='黑客松' and query in '黑客松':
+                query='黑客松'
+        if self.blocked and self.query:
+            query = self.query
+        elif not self.blocked:
+            # Restore only a missing prefix of an explicit public search request.
+            goal = self.goal.strip(' 。！？!?')
+            direct = re.fullmatch(r'(?:请|帮我|麻烦|你|给我)*(?:搜索一下|搜索|搜一下|搜|查一下|查询)\s*(.+)',goal)
+            if direct and not PRIVATE.search(goal) and not PINNED.search(goal):
+                full = direct[1].strip()
+                if (len(query)>=2 and len(full)<=160 and full.endswith(query)
+                        and not re.search(r'[，。！？,;；?&#]',full)):
+                    query = full
+            self.query = query if not PRIVATE.search(query) else ''
+        return match[1]+query
 
     def blocked_result(self, view, reason):
         self.view = view
@@ -53,7 +78,7 @@ class VoiceSources:
             return False
         if PRIVATE.search(unquote(url.toString())) or re.search('账户|支付|购买|注册',target):
             return False
-        return not url.hasQuery() or bool(re.fullmatch(r'(?:必应|百度)\s*搜索\s+[^?&#]+',target))
+        return not url.hasQuery() or bool(re.fullmatch(r'(?:必应|百度|谷歌|(?i:google))\s*搜索\s+[^?&#]+',target))
 
     def open_tab(self, pages):
         self.remaining -= 1

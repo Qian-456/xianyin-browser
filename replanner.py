@@ -21,6 +21,9 @@ PROBE = r"""(() => {
     const any = s => [...document.querySelectorAll(s)].some(vis);
     if (/access denied|you don.t have (?:permission|access)|request blocked|拒绝访问|禁止访问|访问受限/.test(t))
         return {state:'denied'};
+    if (/please solve (?:the |this )?challenge(?: below)? to continue|complete (?:the |this )?(?:security )?challenge to continue|请完成下方验证以继续/.test(t)
+            || any('iframe[src*="captcha" i],iframe[title*="challenge" i],input[name*="captcha" i]'))
+        return {state:'challenge'};
     if (/performing security verification|security check required|verify (?:that )?you(?:.re| are) (?:a )?(?:human|not a robot)|unusual traffic|just a moment\.{3}|请完成.{0,8}验证|人机验证|安全验证|验证码验证|滑动验证|正在验证您/.test(t))
         return {state:'challenge'};
     if (any('input[type=password],input[autocomplete=one-time-code]') || /^(sign in|log in|登录|请登录)(\s*[-|]|$)/i.test(document.title.trim()))
@@ -28,6 +31,21 @@ PROBE = r"""(() => {
     if (!body) return {state:'empty'};
     /*CHECK*/
     return {found:body.length>40 && any('main,article,h1,[role=main],a[href]')};
+})()"""
+
+
+# No page data is returned while the challenge is active.
+READABLE=PROBE.replace('/*CHECK*/',r"""
+    if (any('iframe[src*="captcha" i],iframe[title*="challenge" i],input[name*="captcha" i]'))
+        return {state:'challenge'};
+    return {found:body.trim().length>40 && any('main,article,h1,h2,[role=main]')};
+""")
+READ_HEADINGS=r"""(()=>{
+    const select=s=>Array.from(document.querySelectorAll(s))
+        .filter(el=>el.getClientRects().length && el.checkVisibility({checkVisibilityCSS:true}))
+        .map(el=>el.innerText?.trim().replace(/\s+/g,' ').slice(0,100)).filter(Boolean);
+    const headings=select('main h1,main h2,article h1,article h2,h2 a,[role=heading]');
+    return Array.from(new Set(headings.length?headings:select('h1,h2,main p,article p'))).slice(0,4);
 })()"""
 
 
@@ -52,6 +70,13 @@ class Replanner:
     def __init__(self, w, layout):
         self.w = w
         self.ticket = 0
+        self.review_view=None
+        self.review_urls=set()
+        self.review_hits=0
+        self.review_timer=QTimer(w)
+        self.notice_turn=self.notice_call=None
+        self.review_timer.setInterval(1250)
+        self.review_timer.timeout.connect(self.review)
         self.plan = None
         self.net = None
         self.reply = None
@@ -83,11 +108,78 @@ class Replanner:
         self.w.statusBar().showMessage(msg, 8000)
 
     def display(self, state):
-        self.label.setText(MESSAGES[state] + ' 助手已暂停，不会重放之前的操作。')
+        hint=' 完成后将自动复查，不重放操作。' if state=='challenge' and self.review_view is self.w.web else ' 助手已暂停，不会重放之前的操作。'
+        self.label.setText(MESSAGES[state] + hint)
         self.check.setVisible(state != 'denied')
         self.banner.show()
 
+    def stop_review(self):
+        if self.notice_call:
+            self.w.voice.q.verification_notice(self.notice_turn,self.notice_call,passed=False)
+        self.notice_turn=self.notice_call=None
+        self.review_timer.stop()
+        self.review_view=None
+        self.review_hits=0
+
+    def review_ready(self):
+        view=self.review_view
+        return (view is not None and view is self.w.web and self.held=='challenge'
+                and not self.plan and time.monotonic()<view.xy_until
+                and view.url().toString().split('#')[0] in self.review_urls)
+
+    def review(self):
+        view=self.review_view
+        if not self.review_ready():
+            self.stop_review()
+            return
+        if view.page().isLoading() or not view.xy_ok:
+            self.review_hits=0
+            return
+        ticket=self.ticket
+        def got(data):
+            if (self.review_view is not view or ticket!=self.ticket or not self.review_ready()
+                    or view.page().isLoading()):
+                return
+            state=classify(getattr(view,'xy_http',0),view.xy_ok,data or {})
+            if state!='loaded' or not (data or {}).get('found'):
+                self.review_hits=0
+                return
+            self.review_hits+=1
+            if self.review_hits>=2:
+                self.verified(view)
+        self.w.js(READABLE,got)
+
+    def verified(self,view):
+        # Clear the one-shot guard before notification. Never replay a pending action.
+        self.ticket+=1
+        ticket=self.ticket
+        gen=self.w.gen
+        q=self.w.voice.q
+        turn,cid=self.notice_turn,self.notice_call
+        self.notice_call=None
+        self.reset_page()
+        self.w.statusBar().showMessage('验证通过，开始读取。',8000)
+        self.w.assistant.play_cue('ding')
+        done=False
+        def read(rows):
+            nonlocal done
+            if done:return
+            done=True
+            if ticket!=self.ticket or self.w.gen!=gen or view is not self.w.web or self.held or rows is None:
+                if cid:q.verification_notice(turn,cid,passed=False)
+                return
+            if turn:
+                share=self.w.assistant.share_verified.isChecked()
+                q.verification_notice(turn,cid,count=len(rows),headings=rows if share else None)
+            if rows:
+                self.say('本页内容\n'+'\n'.join(rows))
+            else:
+                self.say('未提取到可读内容。')
+        self.w.js(READ_HEADINGS,read)
+        QTimer.singleShot(3000,lambda:read(None))
+
     def reset_page(self):
+        self.stop_review()
         self.w.web.xy_hold = False
         self.banner.hide()
 
@@ -168,6 +260,7 @@ class Replanner:
             self.say(msg)
 
     def cancel(self):
+        self.stop_review()
         self.banner.hide()
         self.finish('cancelled')
 
@@ -185,7 +278,20 @@ class Replanner:
         self.w.watch.setChecked(False)
         self.w.cancel()
         self.display(state)
+        if state=='challenge' and self.review_view is view and self.review_ready():
+            return
         status = 'blocked' if state == 'denied' else 'waiting_for_user'
+        self.stop_review()
+        if state=='challenge' and not self.plan:
+            q=self.w.voice.q
+            if q.active:self.notice_turn=q.notice_turn
+            self.review_view=view
+            self.review_urls={view.url().toString().split('#')[0]}
+            requested=view.page().requestedUrl()
+            if requested.scheme()=='https' and not requested.userInfo():
+                self.review_urls.add(requested.toString().split('#')[0])
+            self.review_timer.start()
+            self.display(state)
         self.finish(status, self.label.text(), reason=state)
 
     def resume(self):
@@ -214,7 +320,7 @@ class Replanner:
             return self.dispatch(ok)
 
         goal = self.plan
-        script = PROBE.replace('/*CHECK*/', EXTRACT if goal else '')
+        script = READABLE if resuming and self.held=='challenge' else PROBE.replace('/*CHECK*/', EXTRACT if goal else '')
 
         def current():
             return ticket == self.ticket and view is w.web and w.gen == gen and not view.page().isLoading()
@@ -263,10 +369,16 @@ class Replanner:
         if resuming:
             if state != 'loaded' or not data.get('found'):
                 return self.say('还未核对到目标内容，保持暂停。')
+            if self.held=='challenge':
+                return self.verified(view)
             self.reset_page()
             from navigation import observe, describe
             return observe(self.w, lambda d: self.say(describe(d) or '页面可用 · ' + view.title()[:90]))
         if self.held:
+            if self.review_ready():
+                self.review_hits=0
+                return self.display(self.held)
+            self.stop_review()
             if self.held != 'denied' and view.xy_origin == origin(view.url()):
                 return self.display(self.held)
             self.reset_page()

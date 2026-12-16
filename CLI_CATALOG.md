@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。179 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 179 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。198 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 198 个独立后端或语音已全部接入。
 
 ### 文字快捷匹配
 
@@ -103,6 +103,7 @@ controls 返回可定位的字段名或 #编号。fill、choose、toggle、radio
 
 | 标记 | 现状 |
 |---|---|
+| N | 通过 [原生 Office CLI](OFFICE_NATIVE.md) 指定 microsoft / wps / libreoffice，操作可信副本 |
 | C | 已有独立 JSON CLI 动作，括号内为原操作名或参数 |
 | D | 桌面助手已接入，可能需要选文件、授权、绑定窗口或已安装软件 |
 | W | 需要弦音浏览器或助手会话，部分操作只有界面入口 |
@@ -112,12 +113,16 @@ controls 返回可定位的字段名或 #编号。fill、choose、toggle、radio
 
 ```text
 office
+  session  N  连接已打开文档，按行接收 JSON，直接修改，详见 OFFICE_NATIVE.md
   ppt
     layout
       textbox, notes  C  文本框与备注
       inspect, background, style, reorder  C  查看形状、背景、文本样式与页序
     image
       insert, move, resize, align  C  图片插入、移动、缩放及水平对齐
+    native
+      read, text, style, move  N  列出对象、修改文字、设置样式与位置
+      table-cell, notes, add-slide  N  写入表格、演讲者备注、追加幻灯片
     text
       read           T  按页读取 PPTX 文字
       replace        T  定位唯一匹配页，在副本替换文字
@@ -130,6 +135,10 @@ office
       pivot, chart, copy-range  C  分组透视、图表和常量复制
       inspect, range, fill, formula, style  C  工作表、区域、公式重算与底色
       read, write, freeze, sort, filter  C  单元格与简单表操作
+    native
+      read, write, formula  N  读写矩形区域，单格汇总公式与重算
+      style, format, sort  N  字体和对齐、数字格式、按数值列排序
+      clear, rename  N  清空区域内容、重命名工作表
     ods
       read           T  读取支持的 ODS 工作表与行
       replace        T  在副本中单次替换

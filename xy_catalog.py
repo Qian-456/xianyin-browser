@@ -242,7 +242,7 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(kind='图表 line/column，列表 number/bullet',height='高度毫米',fast='on 启用完整语音转写快捷匹配，默认 off',host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱，跨表复制时指定已有目标表名',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+HINTS = dict(kind='图表 line/column，列表 number/bullet',height='高度毫米',fast='on 启用完整语音转写快捷匹配，默认 off',host='当前网页完整主机名',confirm='读取用 READ，表单用 APPLY，链接用 OPEN，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
              formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
              shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
              sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
@@ -261,7 +261,51 @@ HINTS = dict(kind='图表 line/column，列表 number/bullet',height='高度毫�
              query='关键词',command='现有演示指令',name='目标名称')
 
 
+group('office','办公文档',[
+    ('session','连接已打开的 XLSX 和 PPTX，按行接收 JSON，自动沿用目标','backend pipe?',
+     '直接修改打开的文档，可能触发自动保存。write 和 text 回读，其他修改仅 requested。输入 {"op":"list"} 查看连接。')
+],local=True)
+HINTS['pipe']='LibreOffice 已有本机 UNO 管道名，仅该后端需要'
+
+for family, title, rows in [
+    ('sheet','原生表格 XLSX',[
+        ('read','读取矩形区域','range'),
+        ('write','批量写入文字或数字','range values'),
+        ('formula','单格写入汇总公式并重算','range formula'),
+        ('style','设置区域字体与对齐','range bold size align'),
+        ('format','设置数字格式','range format'),
+        ('sort','区域按指定数值列排序，不含标题','range column order'),
+        ('clear','清空区域内容，保留格式','range'),
+        ('rename','重命名工作表','name')]),
+    ('ppt','原生演示 PPTX',[
+        ('read','列出对象名称和文字',''),
+        ('text','替换文本框或占位符的全部文字','shape text'),
+        ('style','设置文字字号、粗体和对齐','shape bold size align'),
+        ('move','移动对象到指定坐标','shape x y'),
+        ('table-cell','写入表格单元格','shape row column text'),
+        ('notes','替换演讲者备注正文','text'),
+        ('add-slide','追加一页并写入文本框','text')])
+]:
+    group('office.'+family+'.native',title,[
+        (name,label,'backend visible? src '+('' if name=='read' else 'dst ')+
+         ('' if name=='add-slide' else ('sheet? ' if family=='sheet' else 'slide? '))+opts,
+         '仅读取临时副本' if name=='read' else '原生软件保存测试副本，回读目标后交付新文件')
+        for name,label,opts in rows],local=True)
+
+NATIVE_HINTS=dict(visible='yes / no，默认 no。显示临时副本，勿手动编辑，完成后自动关闭',
+             backend='microsoft / wps / libreoffice，需安装指定软件',
+             sheet='工作表序号，从 1 开始，默认 1', shape='read 返回的唯一对象名',
+             range='A1 或 A1:B3，最多 10000 格', formula='例如 =SUM(B2:B5)，支持 SUM、AVERAGE、MIN、MAX、COUNT',
+             bold='yes / no',size='字号，6 到 96 磅',align='left / center / right',
+             format='0 / 0.00 / 0% / 0.00% / #,##0.00',column='区域内列号，从 1 开始',
+             order='asc / desc',x='距左侧磅数',y='距上侧磅数')
+
 def describe(path, active, group=False, brief=False):
+    hints = HINTS | NATIVE_HINTS if '.native.' in path or path=='office.session' else HINTS
+    if path=='web.guide.show':
+        hints = dict(HINTS,target='当前扫描返回的有效编号')
+    if path=='office.sheet.xlsx.copy-range':
+        hints = dict(HINTS,target='已有目标表名')
     if group:
         prefix = path + '.' if path else ''
         items = []
@@ -275,7 +319,9 @@ def describe(path, active, group=False, brief=False):
         return dict(path=path, items=items)
     spec = COMMANDS[path]
     status = 'ready'
-    if path.startswith('assistant.chrome.'):
+    if path=='office.session' and active:
+        status = 'terminal_required'
+    elif path.startswith('assistant.chrome.'):
         status = 'check_installation' if find_spec('PySide6') else 'missing_dependency'
         if active and path not in ('assistant.chrome.open','assistant.chrome.tabs','assistant.chrome.current','assistant.chrome.select','assistant.chrome.scroll','assistant.chrome.drafts','assistant.chrome.compose'):
             status = 'terminal_required'
@@ -293,6 +339,10 @@ def describe(path, active, group=False, brief=False):
     if not brief:
         result.update(path=path, requires='openpyxl + LibreOffice' if path in ('office.sheet.xlsx.formula','office.sheet.xlsx.pivot') else spec.dependency or ('xy session，使用当前窗口' if spec.mode=='session' else '本机'),
                       options={'--'+o.rstrip('?').replace('_','-'):
-                               dict(required=not o.endswith('?'), hint=HINTS[o.rstrip('?')]) for o in spec.options},
+                               dict(required=not o.endswith('?'), hint=hints[o.rstrip('?')]) for o in spec.options},
                       check=spec.check, output='JSON；会话操作可能需要在窗口确认并等待反馈')
+    if not brief and '.native.' in path:
+        result['requires']='已安装的指定套件及 COM 或 UNO，PPT 另需 python-pptx'
+        if path.endswith('.write'):
+            result['options']['--values']['hint']='二维 JSON 数组，大小与区域一致'
     return result

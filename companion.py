@@ -3,7 +3,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt,QEvent,QSettings,QTimer,QProcess,QUrl,QStandardPaths,QLocale
 from PySide6.QtGui import QPainter,QColor,QRadialGradient,QPen
 from PySide6.QtWidgets import (QWidget,QPushButton,QVBoxLayout,QHBoxLayout,QLabel,QLineEdit,
- QListWidget,QListWidgetItem,QTextBrowser,QCheckBox,QFrame,QStackedWidget,QButtonGroup)
+ QListWidget,QListWidgetItem,QTextBrowser,QCheckBox,QFrame,QStackedWidget,QButtonGroup,QComboBox)
 from PySide6.QtTextToSpeech import QTextToSpeech
 
 def btn(box,title,fn,style=''):
@@ -15,6 +15,7 @@ def label(box,title,name='mute'):
     box.addWidget(a);return a
 
 class Orb(QPushButton):
+    mode=''
     def __init__(self,parent):
         super().__init__(parent)
         self.setFixedSize(94,94);self.setCursor(Qt.PointingHandCursor)
@@ -57,7 +58,10 @@ class Orb(QPushButton):
             for x,c in [(0,'#007b55ff'),(.28,'#cc7bdcff' if k==0 else '#dde6bcff'),(.6,'#655e4cfa'),(1,'#007b55ff')]:g.setColorAt(x,QColor(c))
             p.setPen(QPen(g,1.35));p.setBrush(g);p.drawPath(a)
         p.setPen(QPen(QColor('#ffffff'),3.2,Qt.SolidLine,Qt.RoundCap))
-        for i,h in enumerate([3,8,12,8,3]):
+        if self.mode:
+            from call_feedback import glyph
+            glyph(p,self.mode,t/2.4,'#ffffff')
+        for i,h in enumerate([] if self.mode else [3,8,12,8,3]):
             h*=.83+(.48 if self.live or hot or self.busy else .18)*sin(t*3+i*1.3)
             p.drawLine(QPointF(i*6-12,-h),QPointF(i*6-12,h))
         if self.live or self.busy:
@@ -138,7 +142,12 @@ class Assistant(QWidget):
         if self.remember.isChecked():
             QTimer.singleShot(0,self.restore_chat)
         self.auto=QCheckBox('本次运行允许发送网页控件摘要给语音模型')
-        for q in [self.remember,self.auto]:self.memory.layout().addWidget(q)
+        self.share_verified=QCheckBox('本次运行允许验证后发给千问最多 4 条标题或短摘录')
+        from chrome_reader import ChromeReader
+        self.chrome=ChromeReader(self)
+        self.chrome_enabled=QCheckBox('本次运行接收 Chrome 扩展授权的页面结构')
+        self.chrome_enabled.toggled.connect(self.chrome.enable)
+        for q in [self.remember,self.auto,self.share_verified,self.chrome_enabled]:self.memory.layout().addWidget(q)
         label(self.memory.layout(),'开启后通话还会带入最多 5 条偏好、4 条未完成任务、目标和状态。关闭续聊会清除近期对话，保留手动记忆和任务。控件摘要可能含私人信息。')
         btn(self.memory.layout(),'清除近期对话',self.erase)
         tabs.insertTab(1,self.tasks,'任务');tabs.insertTab(2,self.memory,'记忆')
@@ -153,6 +162,12 @@ class Assistant(QWidget):
         label(box,'选一个语音服务，或直接使用本地工具。')
         box.addSpacing(12);box.addLayout(v.layoutBox.takeAt(0).layout())
         box.addWidget(v)
+        self.engine=QComboBox()
+        self.engine.addItem('默认搜索 · 必应','bing')
+        self.engine.addItem('默认搜索 · Google','google')
+        self.engine.setCurrentIndex(max(0,self.engine.findData(self.s.value('search_engine','bing'))))
+        self.engine.currentIndexChanged.connect(lambda _:self.s.setValue('search_engine',self.engine.currentData()))
+        box.addWidget(self.engine)
         box.addStretch();btn(box,'进入对话',self.enter,'go')
         label(box,'进入后可从左上角菜单更改设置')
         tabs.currentChanged.connect(self.tab)
@@ -178,11 +193,24 @@ class Assistant(QWidget):
         self.quick=QCheckBox('快捷指令')
         self.quick.setToolTip('仅运行明确的单步文字指令，如打开邮箱、搜索 Python 教程、冻结首行、第2段加粗、第1页移到第3页。取消勾选恢复普通对话。')
         row.addWidget(self.quick)
+        self.cues=QCheckBox('提示音')
+        self.cues.setToolTip('接通、挂断、连接失败和验证通过的短铃')
+        self.cues.setChecked(self.s.value('voice_cues',True,type=bool))
+        self.cues.toggled.connect(lambda on:self.s.setValue('voice_cues',on))
+        v.q.cue.connect(self.play_cue)
         row.addStretch()
         self.cut=btn(row,'打断',self.interrupt,'chip')
         self.cut.setToolTip('停止回答和自动操作，保留通话  Esc')
         row.addWidget(v.mic);btn(row,'发送  ↑',self.send,'go')
-        self.status=label(box,'本地模式  ·  麦克风关闭')
+        from call_feedback import VoiceBadge
+        feedback=QHBoxLayout()
+        feedback.addStretch()
+        self.badge=VoiceBadge(self)
+        feedback.addWidget(self.badge)
+        self.status=label(feedback,'本地模式  ·  麦克风关闭')
+        feedback.addStretch()
+        feedback.addWidget(self.cues)
+        box.addLayout(feedback)
         box.addWidget(v.text)
         self.tts=None
         if not w.testing:
@@ -198,6 +226,21 @@ class Assistant(QWidget):
         else:self.setup()
         if w.testing or type(w).__name__=='Demo':tabs.setCurrentIndex(3);self.orb.hide()
         else:side.hide()
+    def play_cue(self,kind):
+        from PySide6.QtGui import QGuiApplication
+        if (self.w.testing or QGuiApplication.platformName() in ('offscreen','minimal')
+                or not self.cues.isChecked()):return
+        from call_feedback import tone,verified_pcm,play_local
+        try:
+            pcm=verified_pcm() if kind=='verified' else tone(kind)
+            q=self.v.q
+            if q.active and q.audio:
+                q.audio.play(pcm)
+            else:
+                play_local(self,pcm)
+        except Exception:
+            self.w.statusBar().showMessage('语音提示不可用，仍可查看文字状态',4000)
+
     def eventFilter(self,o,e):
         if e.type()==QEvent.Resize:self.orb.move(o.width()-108,o.height()-110)
         return False
@@ -227,7 +270,10 @@ class Assistant(QWidget):
         self.game_stop.setText('停止操作   ·   Esc' if playing else '自动玩 2048   ·   100 步')
 
         live=self.v.q.ws is not None or self.v.active
+        mode=self.v.q.mode() if self.v.isq() else ''
+        self.badge.set_mode(mode)
         for orb in self.side.findChildren(Orb)+[self.orb]:
+            orb.mode=mode
             orb.busy=bool(playing or self.pending or self.proc or getattr(self,'fetching',None) or self.nav_pending or self.w.busy)
             if orb is not self.orb:orb.live=live
         if live!=self.orb.live:
@@ -237,9 +283,14 @@ class Assistant(QWidget):
         self.launch.setVisible(start);self.v.call.setVisible(not start)
         self.v.mic.setVisible(live)
         self.cut.setVisible(bool(live or (self.tts and self.tts.state()==QTextToSpeech.Speaking)))
-        self.status.setText(self.v.info.text() if live or self.v.voice.proc.state()!=QProcess.NotRunning else '本地工具可用   ·   麦克风关闭')
-        if self.pending or self.proc:self.status.setText('正在整理本地报告…' if self.proc else '正在读取本页…')
-        else:self.status.setToolTip('')
+        status=self.v.call_status()
+        if mode=='speaking':status='已接通 · 正在播报，可随时打断'
+        elif mode=='hearing':status='已接通 · 听到你在说话'
+        elif mode=='thinking':status='已接通 · 正在思考'
+        if self.pending or self.proc:
+            status+=' · '+('正在整理本地报告…' if self.proc else '正在读取本页…')
+        self.status.setText(status)
+        self.status.setToolTip(status)
         if live and self.tts and self.tts.state()==QTextToSpeech.Speaking:self.tts.stop()
     def interrupt(self,remote=False):
         import page_guide
@@ -327,6 +378,7 @@ class Assistant(QWidget):
     def spoken(self,role,text):
         if not text:return
         if role=='user':
+            self.say(text,user=True,speak=False)
             if self.w.replan.held:
                 if text.strip(' 。！!') in ('继续','我已处理','复查','验证完成'):self.w.replan.resume()
                 elif text.strip(' 。！!') in ('取消','停止','取消任务'):self.w.replan.cancel()
@@ -418,8 +470,8 @@ class Assistant(QWidget):
             if resolve(t):return self.download(t)
             return self.say('请提供 GitHub 仓库地址、arXiv 编号或 JOSS 论文 DOI。')
         from web_actions import target,read
-        if re.match(r'^(?:请)?(?:帮我)?(?:打开|访问|进入|前往|跳转到|搜索|搜一下|查找|在?(?:百度|必应|boss直聘|github)搜|https://)',t,re.I):
-            u=target(t,self.demo)
+        if re.match(r'^(?:请)?(?:帮我)?(?:打开|访问|进入|前往|跳转到|搜索|搜一下|查找|在?(?:百度|必应|谷歌|google|boss直聘|github)\s*搜|https://)',t,re.I):
+            u=target(t,self.demo,self.engine.currentData())
             from navigation import safe
             if not u:return self.say('请提供完整的 HTTPS 地址，或输入「搜索 关键词」。')
             if u!=self.demo and not safe(u):return self.say('此链接可能触发账户操作，请手动核对。')

@@ -2,14 +2,16 @@ import re
 from urllib.parse import quote
 from PySide6.QtCore import QUrl
 SITES={'nba':'www.nba.com','cars':'www.cars.com','cars.com':'www.cars.com','五子棋':'toea.com/gomoku','中国象棋':'playstrategy.org/analysis/xiangqi','象棋':'playstrategy.org/analysis/xiangqi','2048':'www.2048.org','2048游戏':'www.2048.org','2048的网站':'www.2048.org','2048网站':'www.2048.org','2048小游戏':'www.2048.org','boss直聘':'www.zhipin.com','boss':'www.zhipin.com','波士直聘':'www.zhipin.com','直聘':'www.zhipin.com','百度':'www.baidu.com','github':'github.com','必应':'www.bing.com','b站':'www.bilibili.com','哔哩哔哩':'www.bilibili.com','知乎':'www.zhihu.com','抖音':'www.douyin.com','谷歌':'www.google.com'}
-def target(t,demo):
+def target(t,demo,engine='bing'):
     t=re.sub(r'^(?:请)?(?:帮我)?(?:打开|访问|前往|进入|跳转到)\s*','',t.strip()).strip(' ：。')
     k=re.sub(r'\s+','',t.lower()).removesuffix('官网')
     if k in ['本地体验','体验页','本地体验页']:return demo
-    m=re.fullmatch(r'(?:在)?(百度|必应|boss直聘|boss|github)?\s*(?:搜索|搜一下|查找|搜)\s*(.+)',t,re.I)
+    m=re.fullmatch(r'(?:在)?(百度|必应|谷歌|google|boss直聘|boss|github)?\s*(?:搜索|搜一下|查找|搜)\s*(.+)',t,re.I)
     if m:
-        service=(m[1] or '').lower()
-        base={'boss':'https://www.zhipin.com/web/geek/job?query=','boss直聘':'https://www.zhipin.com/web/geek/job?query=','github':'https://github.com/search?q=','必应':'https://www.bing.com/search?q='}.get(service,'https://www.baidu.com/s?wd=')
+        service=(m[1] or ('google' if engine=='google' else '必应')).lower()
+        if service in ('谷歌','google'):
+            return QUrl('https://www.google.com/search?q='+quote(m[2],safe=''))
+        base={'boss':'https://www.zhipin.com/web/geek/job?query=','boss直聘':'https://www.zhipin.com/web/geek/job?query=','github':'https://github.com/search?q=','百度':'https://www.baidu.com/s?wd='}.get(service,'https://www.bing.com/search?q=')
         return QUrl(base+quote(m[2],safe=''))
     t=SITES.get(k,t)
     if not t or len(t)>500 or re.search(r'[\s\\\x00-\x1f]',t):return

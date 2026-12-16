@@ -89,6 +89,8 @@ class Voice(QObject):
         from navigation import safe
         if self.request or self.w.replan.plan or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy'))
         sources=getattr(self.cloud,'sources',None)
+        if sources:
+            t=sources.search_target(t)
         if sources and sources.blocked:
             u=target(t,self.w.assistant.demo)
             if not sources.allowed(self.w.web,u,t):
@@ -99,7 +101,8 @@ class Voice(QObject):
             return self.go(u)
         if self.w.replan.held:return self.deliver(cid,dict(status='blocked'))
         if t.startswith('打开链接 '):return self.tool(cid,'browser_follow',t[5:])
-        u=target(t,self.w.assistant.demo)
+        engine=getattr(self.w.assistant,'engine',None)
+        u=target(t,self.w.assistant.demo,engine.currentData() if engine else 'bing')
         if not u or (u!=self.w.assistant.demo and not safe(u)):return self.deliver(cid,dict(status='invalid_target'))
         self.begin(cid);self.go(u)
     def begin(self,cid):
@@ -111,6 +114,20 @@ class Voice(QObject):
         if sources:
             from voice_sources import site
             sources.requested=site(u.host())
+            if u.host() in ('www.baidu.com','www.bing.com','www.google.com') and u.hasQuery():
+                from PySide6.QtCore import QUrlQuery,QUrl
+                key='wd' if u.host()=='www.baidu.com' else 'q'
+                query=QUrlQuery(u).queryItemValue(key,QUrl.FullyDecoded)
+                if query and u.path()==('/s' if key=='wd' else '/search'):
+                    view=self.w.web
+                    if (getattr(sources,'last_search',None)==(view,self.w.gen,u)
+                            and time.monotonic()<sources.search_until
+                            and view.url()==u and not view.page().isLoading()):
+                        # Same utterance and document. Probe live state again, never replay content.
+                        self.loading=True
+                        return self.loaded(True)
+                    self.pending_search=(view,u)
+                    self.w.assistant.say('正在搜索「'+query[:160]+'」',speak=False)
         self.loading=True
         self.w.web.setUrl(u)
     def complete(self,cid,status):
@@ -124,7 +141,13 @@ class Voice(QObject):
             if not ok:return self.complete(cid,'failed')
             def report(d):
                 if self.request!=cid:return
-                if d['status']=='loaded':remember_link(self.w,self.route)
+                if d['status']=='loaded':
+                    remember_link(self.w,self.route)
+                    sources=getattr(self.cloud,'sources',None)
+                    pending=getattr(self,'pending_search',None)
+                    if sources and pending and pending==(self.w.web,self.w.web.url()):
+                        sources.last_search=(self.w.web,self.w.gen,pending[1])
+                        sources.search_until=time.monotonic()+12
                 self.w.assistant.note('tool',d.get('game',d['status']))
                 self.clear();self.deliver(cid,d)
             observe(self.w,report)
@@ -154,7 +177,7 @@ class Voice(QObject):
                 self.clear()
                 self.deliver(cid,dict(status=status,controls=s[:1300],
                     hint='仅根据新控件修正。重名请询问，已写入或被重置时不要重复操作。'))
-            return nav.inspect(self.w,fresh)
+            return self.safe_inspect(cid,fresh)
         if name=='browser_guide':
             import page_guide
             op=t if t in ('scan','clear') else 'show'
@@ -180,6 +203,11 @@ class Voice(QObject):
                 if self.w.assistant.remember.isChecked():self.route=(self.w.web.url(),u)
                 self.go(u)
             return nav.follow(self.w,t,navigate,recover)
+        if name=='browser_inspect' and t.strip().lower()=='chrome':
+            text=self.w.assistant.chrome.text
+            if not text or not self.cloud:return finish('no_authorized_chrome_snapshot')
+            self.clear()
+            return self.deliver(cid,dict(status='ok',source='Chrome',controls=text))
         if name=='browser_inspect':
             self.scanned=False
             if self.w.assistant.auto.isChecked():
@@ -187,9 +215,27 @@ class Voice(QObject):
                     if self.request!=cid:return
                     if not self.w.assistant.auto.isChecked():return finish('denied')
                     self.clear();self.deliver(cid,dict(status='ok',controls=s[:1300]))
-                return nav.inspect(self.w,inspected)
-            return nav.inspect(self.w,lambda s:setattr(self,'body',s) if self.request==cid else None)
+                return self.safe_inspect(cid,inspected)
+            def preview(s):
+                if self.request==cid:self.body=s
+            return self.check_share(cid,lambda:nav.inspect(self.w,preview))
         if name=='browser_control':
+            from chrome_reader import ACTION
+            chrome=t.startswith('Chrome ')
+            match=ACTION.fullmatch(t.removeprefix('Chrome '))
+            if match:
+                command=dict(id=match[1],action=match[2])
+                grant=getattr(self,'structure_grant',None)
+                self.structure_grant=None
+                if not grant or grant[:3]!=(self.cloud,getattr(self.cloud,'notice_turn',None),chrome):
+                    return finish('stale')
+                if match.groups() not in grant[3] or time.monotonic()>grant[4]:
+                    return finish('stale')
+                if chrome:return finish(self.w.assistant.chrome.propose(command))
+                def apply():
+                    if self.request!=cid:return
+                    self.w.js(nav.structure(command),lambda result:finish(result or 'stale'))
+                return self.check_share(cid,apply)
             player=self.w.assistant.player
             if t.strip() in ('暂停2048','停止2048','暂停','停止'):
                 player.stop();self.w.assistant.manual.cancel();return finish('paused')
@@ -214,6 +260,10 @@ class Voice(QObject):
         from web_actions import read,scan_rule
         if self.request or self.w.busy or self.w.timer.isActive():return self.deliver(cid,dict(status='busy',rows=[]))
         self.request=cid;self.body=None;self.limit=time.monotonic()+39
+        self.gen=self.w.gen
+        self.timer.start()
+        self.check_share(cid,lambda:self.read_snapshot(cid,read,scan_rule))
+    def read_snapshot(self,cid,read,scan_rule):
         self.w.watch.setChecked(False)
         rule=scan_rule(self.w)
         self.scanned=bool(rule)
@@ -227,35 +277,92 @@ class Voice(QObject):
         if (sources and self.cloud.pending==cid and result.get('status') in ('blocked','waiting_for_user')
                 and result.get('reason') in ('challenge','denied','login')):
             result=sources.blocked_result(self.w.web,result['reason']) or result
+            r=self.w.replan
+            if (result.get('status')=='waiting_for_user' and result.get('reason')=='challenge'
+                    and r.review_view is self.w.web and r.notice_turn is self.cloud.notice_turn
+                    and cid!=self.cloud.local_search and self.cloud.active):
+                # Complete the original tool once, after verification or cancellation.
+                r.notice_call=cid
+                return
+        if self.cloud is not None and getattr(self.cloud,'pending',None)==cid:
+            snapshot=result.get('controls') or result.get('page')
+            if isinstance(snapshot,str) and '#' in snapshot:
+                rows=snapshot.removeprefix('结构 · ').splitlines()
+                actions={(row.split()[0][1:],action) for row in rows if row.startswith('#')
+                         for action in row.split()[-1].split('/') if action in
+                         ('expand','collapse','activate','left','right','up','down')}
+                self.structure_grant=(self.cloud,getattr(self.cloud,'notice_turn',None),
+                                      result.get('source')=='Chrome',actions,time.monotonic()+60)
         if self.cloud is not None:self.cloud.answer(cid,result)
         else:self.send(dict(id=cid,result=result))
     def review(self):
         if time.monotonic()>self.limit:return self.reply('expired')
         if self.loading:return
         if self.gen!=self.w.gen:return self.reply('expired')
-        if self.w.busy or self.dialog or self.body is None:return
+        if self.dialog:
+            if time.monotonic()>=self.next_review:
+                self.next_review=time.monotonic()+1.25
+                self.check_share(self.request,lambda:None)
+            return
+        if self.w.busy or self.body is None:return
         rows=[dict(label=r['label'][:45],value=r['value'][:80]) for r in self.w.rows if r['ok']][:8] if self.scanned else []
         if not rows and not self.body:return self.reply('no_visible_text')
-        dest='千问' if self.cloud is not None else 'OpenAI'
+        dest='Qwen' if self.cloud is not None else 'OpenAI'
         text=self.body+'\n\n'+'\n'.join(r['label']+'    '+r['value'] for r in rows)
-        self.confirm('本次将以下网页内容发给'+dest+'？',text,'仅发送这一次',lambda:self.reply('ok',rows))
-    def confirm(self,title,text,yes,accept):
-        from PySide6.QtWidgets import QDialog,QVBoxLayout,QPlainTextEdit,QDialogButtonBox,QLabel
-        d=QDialog(self.w);self.dialog=d;d.setWindowTitle('弦音 · '+title);d.resize(530,355)
-        box=QVBoxLayout(d);box.addWidget(QLabel(title))
-        area=QPlainTextEdit();area.setReadOnly(True);area.setPlainText(text);box.addWidget(area)
-        buttons=QDialogButtonBox(QDialogButtonBox.Yes|QDialogButtonBox.No);box.addWidget(buttons)
-        buttons.button(QDialogButtonBox.Yes).setText(yes)
-        no=buttons.button(QDialogButtonBox.No);no.setText('取消');no.setDefault(True);no.setFocus()
-        buttons.accepted.connect(d.accept);buttons.rejected.connect(d.reject)
-        def answer(code):
-            if self.dialog is not d:return
-            self.dialog=None
-            if code==QDialog.Accepted and self.gen==self.w.gen and time.monotonic()<self.limit:accept()
-            else:self.reply('denied')
-            d.deleteLater()
-        d.finished.connect(answer);d.open();d.raise_();d.activateWindow()
+        cid=self.request
+        body=self.body
+        self.body=None
+        def show():
+            self.body=body
+            self.confirm(dest,text,lambda:self.reply('ok',rows))
+        self.check_share(cid,show)
+    def safe_inspect(self,cid,callback):
+        import navigation
+        def checked(text):
+            if self.request==cid:
+                self.check_share(cid,lambda:callback(text))
+        self.check_share(cid,lambda:navigation.inspect(self.w,checked))
 
+    def check_share(self,cid,ready):
+        from replanner import PROBE,MESSAGES
+        view=self.w.web
+        def checked(data):
+            if self.request!=cid:return
+            if self.gen!=self.w.gen or view is not self.w.web or time.monotonic()>=self.limit:
+                return self.reply('expired')
+            if self.w.replan.held:return self.reply('blocked')
+            state=(data or {}).get('state')
+            if state in MESSAGES:
+                self.clear()
+                self.w.replan.pause(view,state)
+                return self.deliver(cid,dict(status='waiting_for_user' if state!='denied' else 'blocked',reason=state))
+            page=view.page() if hasattr(view,'page') else view
+            if not data or state or page.isLoading():return self.reply('no_visible_text')
+            ready()
+        self.w.js(PROBE,checked)
+
+    def confirm(self,provider,text,accept):
+        from web_share import ShareBar,message
+        a=self.w.assistant
+        if a.desktop.confirm_loop is not None:return self.reply('busy')
+        card=ShareBar(a,provider,text)
+        self.next_review=time.monotonic()+1.25
+        self.dialog=card
+        buttons=card.buttons
+        def answer(ok):
+            if self.dialog is not card or not buttons.isEnabled():return
+            if ok and not (card.review.isChecked() and buttons.isVisible()):return
+            card.setEnabled(False)
+            if not ok:return self.reply('denied')
+            self.check_share(self.request,lambda:accept() if self.dialog is card else None)
+        buttons.accepted.connect(lambda:answer(True))
+        buttons.rejected.connect(lambda:answer(False))
+        a.layout().insertWidget(a.layout().indexOf(a.composer),card)
+        card.show()
+        def pending():
+            self.info.setText(message(a.s,'pending'))
+        card.language_changed.connect(pending)
+        pending()
 
     def clear(self):
         if getattr(self,'guide_consent',False):
@@ -263,6 +370,7 @@ class Voice(QObject):
             page_guide.cancel(self.w)
             self.guide_consent=False
         self.route=None
+        self.pending_search=None
         self.loading=False;self.body=None;self.timer.stop();self.request=None
         if self.dialog:
             old=self.dialog;self.dialog=None;old.close();old.deleteLater()
@@ -270,7 +378,8 @@ class Voice(QObject):
         if status=='ok':self.guide_consent=False
         if self.request:self.deliver(self.request,dict(status=status,rows=rows or [],page=self.body if status=='ok' else ''))
         self.clear()
-        self.info.setText('已发送本次快照 · 自动更新已暂停' if status=='ok' else '本次未共享字段')
+        from web_share import message
+        self.info.setText(message(getattr(getattr(self.w,'assistant',None),'s',None),status))
     def stopped(self,*args):
         self.boot.stop();self.clear();self.server.close();self.ready=False
         if self.socket:
