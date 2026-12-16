@@ -1,5 +1,5 @@
 """Qwen Omni 3.8 native voice transport for the desktop side panel."""
-import base64,json,re,uuid
+import base64,json,os,re,uuid
 from prompt_clock import clock_hint, local_time
 from PySide6.QtCore import QObject,QTimer,QUrl,Signal
 from PySide6.QtNetwork import QNetworkRequest
@@ -99,6 +99,11 @@ class Live(QObject):
         self.seen.clear();self.created=False;self.muted=False;self.ignore=False;self.caption.emit('')
         self.transcript='';self.state.emit('正在连接千问 · 尚未启用麦克风')
         ws=QWebSocket(parent=self);self.ws=ws
+        if os.environ.get('XIANYIN_QWEN_DIRECT')=='1':
+            from PySide6.QtNetwork import QNetworkProxy, QNetworkProxyFactory, QNetworkProxyQuery
+            query=QNetworkProxyQuery(QUrl(url))
+            if any(p.type()==QNetworkProxy.NoProxy for p in QNetworkProxyFactory.proxyForQuery(query)):
+                ws.setProxy(QNetworkProxy(QNetworkProxy.NoProxy))
         ws.setMaxAllowedIncomingMessageSize(4*1024*1024)
         ws.textMessageReceived.connect(lambda s:self.receive(s) if self.ws is ws else None)
         ws.disconnected.connect(lambda:self.close('连接已断开') if self.ws is ws else None)
@@ -135,7 +140,7 @@ class Live(QObject):
             self.send('session.update',session=settings);return
         if t=='session.updated' and self.created and not self.active:
             self.guard.stop();self.audio=Audio(self);self.audio.start()
-            self.active=True;self.state.emit('通话中 · 正在听');return
+            self.active=True;self.state.emit('正在听，请说话');return
         if not self.active:return
         if t=='conversation.item.input_audio_transcription.completed' and e.get('transcript'):
             if self.sources.item and e.get('item_id')==self.sources.item:

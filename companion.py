@@ -234,9 +234,11 @@ class Assistant(QWidget):
         self.launch.setVisible(start);self.v.call.setVisible(not start)
         self.v.mic.setVisible(live)
         self.cut.setVisible(bool(live or (self.tts and self.tts.state()==QTextToSpeech.Speaking)))
-        self.status.setText(self.v.info.text() if live or self.v.voice.proc.state()!=QProcess.NotRunning else '本地工具可用   ·   麦克风关闭')
-        if self.pending or self.proc:self.status.setText('正在整理本地报告…' if self.proc else '正在读取本页…')
-        else:self.status.setToolTip('')
+        status=self.v.call_status()
+        if self.pending or self.proc:
+            status+=' · '+('正在整理本地报告…' if self.proc else '正在读取本页…')
+        self.status.setText(status)
+        self.status.setToolTip(status)
         if live and self.tts and self.tts.state()==QTextToSpeech.Speaking:self.tts.stop()
     def interrupt(self,remote=False):
         if getattr(self.w,'cli_cancel',None):

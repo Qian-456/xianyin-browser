@@ -35,6 +35,7 @@ class Calls(QWidget):
         self.provider.currentIndexChanged.connect(self.choose);self.choose()
     def isq(self):return self.provider.currentIndex()==0
     def choose(self,*_):
+        self.last_end=''
         self.voice.clear();self.caption('')
         self.settings.setValue('last','qwen' if self.isq() else 'brah')
         self.voice.cloud=self.q if self.isq() else None
@@ -49,6 +50,7 @@ class Calls(QWidget):
         self.bbutton.setVisible(not q)
         self.bbutton.setText('断开语音服务' if running else '连接 OpenAI 语音')
         self.call.setText('挂断' if (busy if q else live) else '开始通话')
+        if q and busy and not live:self.call.setText('取消连接')
         self.call.setEnabled(q or (running and self.voice.ready))
         if not q and not self.signed:self.call.setText('登录 OpenAI')
         self.mic.setEnabled(live)
@@ -110,7 +112,18 @@ class Calls(QWidget):
             if self.q.audio:self.q.audio.samples.clear()
             self.info.setText('已静音 · 暂停发送麦克风音频' if self.q.muted else '正在听');self.sync()
         elif self.voice.ready:self.voice.send(dict(command='unmute' if self.muted else 'mute'))
+    def call_status(self):
+        if self.isq():
+            if self.q.active:
+                return '已接通 · '+('麦克风已静音' if self.q.muted else self.info.text())
+            if self.q.ws is not None:
+                return '正在连接千问 · 麦克风尚未开启'
+            if self.last_end:
+                return '未接通 · 麦克风关闭 · '+self.last_end
+            return '未连接 · 麦克风关闭 · 点击「开始通话」连接千问'
+        return self.info.text() if self.voice.proc.state()!=QProcess.NotRunning else '本地工具可用   ·   麦克风关闭'
     def ended(self,status):
+        self.last_end=status
         self.voice.clear();self.info.setText(status);self.sync()
     def stop(self):
         self.q.close();self.key='';self.voice.stop()
