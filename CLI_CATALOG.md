@@ -1,16 +1,35 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。150 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 150 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。161 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 161 个独立后端或语音已全部接入。
 
 ## Chrome 直连实验
 
-在 Windows 终端运行，无需 xy session 和内嵌浏览器。复用 browser_handoff.executable 查找本机 Chrome，复用桌面千问配置和 16 kHz PCM。首次按回车同意实时发送音频，看到提示再说话，句末回车提交，Esc 取消。确认预览后输入大写 DRAFT 才会在 Chrome 打开 Gmail 写信页，收件人留空。URL 可能进入历史，仅用非敏感测试内容。未实现收件箱读取、联系人查找、页面回读及发送。浏览器账号由用户核对，requested 只表示交接请求。
+在 Windows 终端运行，无需 xy session 和内嵌浏览器。复用 browser_handoff.executable 查找本机 Chrome，复用桌面千问配置和 16 kHz PCM。首次按回车同意实时发送音频，看到提示再说话，句末回车提交，Esc 取消。确认预览后输入大写 DRAFT 才会在 Chrome 打开 Gmail 写信页，收件人留空。URL 可能进入历史，仅用非敏感测试内容。默认交接不核对页面，不查联系人，不发送。浏览器账号由用户核对，requested 只表示交接请求。
 
 ```powershell
 .\xy.cmd assistant chrome list
 .\xy.cmd assistant chrome open --target 邮箱
 .\xy.cmd assistant chrome voice
 ```
+
+### 使用已登录的 Chrome 当前标签页
+
+新增 Windows UI Automation 路径，依赖 pywinauto 与 pywin32，不启用远程调试，不读取 Cookie。标题和页面文字可能包含个人资料，仅在本机输出，勿贴入日志或发送给模型。先运行 tabs，在输出中选择窗口编号。下面的编号仅为示例。
+
+```powershell
+.\xy.cmd assistant chrome tabs
+.\xy.cmd assistant chrome current --window 1234
+.\xy.cmd assistant chrome read --window 1234 --host example.com --confirm READ --query Example
+.\xy.cmd assistant chrome scroll --window 1234 --host example.com --direction down
+.\xy.cmd assistant chrome select --window 1234 --index 0 --title "Example Domain"
+.\xy.cmd assistant chrome voice --window 1234
+```
+
+select 检查从零开始的序号和完整标题。read 取辅助功能树文档前 8000 字再过滤，可能含页面摘要、不可见文字或重复内容。仅在明确授权时使用。scroll 只对支持滚动模式的文档生效。多文档、最小化、权限或页面结构变化可能导致无法核验。
+
+voice 指定窗口时先让 Gmail 成为该窗口的当前标签。语音只向千问发送口令。确认预览并输入 DRAFT 后，在当前账号进入草稿列表、检查可见同名项、新建、写入、保存并关闭、重新打开核对。不会设置收件人或发送。重复检查仅覆盖已加载列表，失败时先人工查看草稿，切勿盲目重试。无窗口编号时仍沿用旧 URL 交接。
+
+分步调试先 compose，确认空编辑框后 write，然后 check、save、drafts、reopen。全部指定 --window。write/check/save/reopen 另需 --confirm DRAFT 及标准输入一行 UTF-8 JSON，字段为 recipient（仅称呼）、subject 和 body。write 仅接受空白编辑器，check 和 reopen 返回匹配布尔值。save 只点击精确的保存并关闭控件，重开后才核验持久化。现有编辑器、同名项、收件人或不匹配状态会阻止相应步骤。首次实测与边界见 [实测记录](docs/chrome-draft.md)。
 
 ## 如何浏览
 
@@ -191,7 +210,7 @@ media
     build, inspect                 T  生成 MLT 工程、读取时间线帧区间
 assistant
   chrome
-    open, voice                    Chrome 邮箱与终端语音草稿
+    tabs, current, read, scroll, select, compose, write, check, save, drafts, reopen, open, voice                    Chrome 邮箱与终端语音草稿
   apps
     coverage                    本地应用能力与缺口查询
   voice

@@ -6,6 +6,9 @@ from xy_catalog import COMMANDS, GROUPS, describe
 
 
 ALIASES = {
+    'assistant.chrome.current':'当前标签 当前页面',
+    'assistant.chrome.read':'读取当前页 页面正文',
+    'assistant.chrome.select':'切换标签',
     'assistant.chrome.open':'打开邮箱 打开Gmail 谷歌邮箱',
     'assistant.chrome.voice':'写邮件 起草邮件 语音邮件',
     'office.sheet.xlsx.formula':'公式重算 填充公式 自动求和 计算总计',

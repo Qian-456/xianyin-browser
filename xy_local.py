@@ -56,8 +56,11 @@ def execute(key, options):
     args = dict(options)
     leaf = key.split('.')[-1]
     if key.startswith('assistant.chrome.'):
+        if leaf not in ('open','voice'):
+            from xy_tabs import execute as tab_action
+            return tab_action(leaf,args)
         from xy_chrome import open_mail, voice
-        return open_mail(args['target']) if leaf=='open' else voice()
+        return open_mail(args['target']) if leaf=='open' else voice(args.get('window'))
     if key.startswith('assistant.calc.'):
         from local_calc import calculate
         return calculate({'date':'日期','interval':'间隔','compare':'比价'}[leaf]+' '+args['text'])

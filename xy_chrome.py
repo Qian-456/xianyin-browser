@@ -75,7 +75,8 @@ def note(message):
 
 
 class Turn:
-    def __init__(self):
+    def __init__(self, activate=None):
+        self.activate = activate
         self.seen = set()
         self.opened = False
         self.draft = None
@@ -104,7 +105,9 @@ class Turn:
             return 'invalid_arguments'
         if not self.opened and item.get('name')=='open_mail' and args=={}:
             self.action_ms = round((time.monotonic()-self.submitted)*1000,2)
-            if open_mail('邮箱')['status']!='requested':
+            if self.activate:
+                self.activate()
+            elif open_mail('邮箱')['status']!='requested':
                 return 'chrome_failed'
             self.opened = True
             send('conversation.item.create',item=dict(type='function_call_output',call_id=cid,
@@ -117,7 +120,7 @@ class Turn:
         return 'unexpected'
 
 
-def run_turn(capture, *, timeout=42):
+def run_turn(capture, *, timeout=42, activate=None):
     """capture(send, pump) must explicitly complete before a response can execute."""
     from PySide6.QtCore import QCoreApplication, QSettings, QUrl
     from PySide6.QtNetwork import QNetworkProxy, QNetworkRequest
@@ -136,7 +139,7 @@ def run_turn(capture, *, timeout=42):
     ws.setMaxAllowedIncomingMessageSize(4*1024*1024)
     req = QNetworkRequest(QUrl(endpoint(workspace)))
     req.setRawHeader(b'Authorization',('Bearer '+key).encode('ascii'))
-    turn = Turn()
+    turn = Turn(activate)
     deadline = time.monotonic()+timeout
     events = []
     ws.textMessageReceived.connect(events.append)
@@ -232,7 +235,7 @@ def microphone(send,pump):
         note('已停止录音。')
 
 
-def voice():
+def voice(window=None):
     if not sys.stdin or not sys.stdin.isatty() or not sys.stderr.isatty():
         return dict(status='blocked',reason='interactive_terminal_required')
     if not executable('Chrome'):
@@ -240,7 +243,16 @@ def voice():
     try:
         if prompt('按回车允许本轮录音实时发送至千问并按语音请求打开 Gmail，其他输入取消。等待录音提示。'):
             return dict(status='cancelled')
-        status,turn = run_turn(microphone)
+        activate = None
+        if window is not None:
+            from xy_tabs import selected_window, identity, ensure_target, workflow
+            win = selected_window(window)
+            expected = identity(win)
+            def activate():
+                ensure_target(win,expected)
+                if win.is_minimized():
+                    win.restore()
+        status,turn = run_turn(microphone,activate=activate)
         if status=='cancelled':
             return dict(status='cancelled',opened=turn.opened)
         if status=='opened':
@@ -249,6 +261,12 @@ def voice():
             return dict(status='blocked',reason=status,opened=turn.opened)
         d = turn.draft
         note('收件人称呼（不填入地址） '+d['recipient']+'\n主题 '+d['subject']+'\n'+d['body'])
+        if window is not None:
+            ensure_target(win,expected)
+            approval = prompt('核对当前 Gmail 账号和预览。输入 DRAFT 写入空收件人草稿并重开检查，其他输入取消。不会发送。')
+            if approval!='DRAFT':
+                return dict(status='cancelled')
+            return workflow(win,expected,d,approval)
         approval = prompt('核对 Chrome 当前账号。主题和正文将进入 URL 与浏览历史，只适合非敏感内容。输入 DRAFT 打开 Gmail 写信页，其他输入取消。不会发送。')
         return dict(compose(d,approval),action_ms=turn.action_ms)
     except (KeyboardInterrupt,EOFError):

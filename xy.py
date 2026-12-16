@@ -58,7 +58,7 @@ def run(argv, window=None, reply=emit, submit=None):
     return execute(key, values)
 
 
-NUMERIC = {'slide', 'table', 'row', 'style_from', 'index', 'line'}
+NUMERIC = {'window', 'slide', 'table', 'row', 'style_from', 'index', 'line'}
 
 
 class Options(argparse.ArgumentParser):

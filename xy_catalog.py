@@ -87,8 +87,19 @@ group('file.settings','配置副本',[
      '回读配置行。fullscreen、video-on-top、play-and-exit 取 0 或 1，不验证重启')
 ],local=True)
 group('assistant.chrome','Chrome 邮箱实验',[
+    ('read','当前标签页文本读取','window host confirm query?','确认 READ，最多 8000 字，留在终端'),
+    ('scroll','当前页上下滚动','window host direction','up 或 down，比较滚动百分比'),
+    ('tabs','列出 Chrome 标签标题与窗口编号','window?','只读，序号从 0 开始'),
+    ('current','读取当前标签页标题和域名','window?','多窗口需指定窗口编号'),
+    ('select','按序号及完整标题切换标签页','window index title','标题变化时停止'),
+    ('write','仅向空白 Gmail 编辑器写入草稿','window confirm','标准输入 JSON，本地检查'),
+    ('check','读回当前 Gmail 草稿并核对','window confirm','比对主题和正文'),
+    ('save','比对后保存并关闭 Gmail 草稿','window confirm','保存后需重新打开验证'),
+    ('drafts','转到 Gmail 草稿列表','window','当前页无编辑器'),
+    ('reopen','从草稿列表重开并回读','window confirm','要求主题唯一，回读比对'),
+    ('compose','在当前 Gmail 打开空白写信框','window','仅打开，无发送操作'),
     ('open','使用日常 Chrome 打开 Gmail 邮箱','target','只核验启动请求，登录和页面由用户确认'),
-    ('voice','终端实时语音打开邮箱并起草邮件','','麦克风需本人确认，草稿交接需二次确认，不发送')
+    ('voice','终端实时语音打开邮箱并起草邮件','window?','麦克风需本人确认，草稿交接需二次确认，不发送')
 ],local=True,dep='Windows Chrome + PySide6')
 group('assistant.apps','应用能力',[
     ('coverage','按应用查可用路径与缺口，省略应用列出全部','app?','按当前 CLI 目录匹配，不检查安装或运行状态')
@@ -208,7 +219,7 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+HINTS = dict(host='当前网页完整主机名',confirm='文本读取用 READ，草稿用 DRAFT',window='Chrome 窗口编号',title='预期标签完整标题',target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
              formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
              shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
              sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
@@ -243,7 +254,7 @@ def describe(path, active, group=False, brief=False):
     status = 'ready'
     if path.startswith('assistant.chrome.'):
         status = 'check_installation' if find_spec('PySide6') else 'missing_dependency'
-        if path=='assistant.chrome.voice' and active:
+        if path in ('assistant.chrome.voice','assistant.chrome.read','assistant.chrome.write','assistant.chrome.check','assistant.chrome.reopen','assistant.chrome.save') and active:
             status = 'terminal_required'
     elif spec.mode == 'session' and not active:
         status = 'session_required'
