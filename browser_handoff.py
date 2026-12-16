@@ -1,16 +1,8 @@
 """Hand an HTTPS page to the user's normal browser only after a local action."""
-import os,re
-from pathlib import Path
+import re
+from chrome_path import executable
 from PySide6.QtCore import QProcess,QTimer,QUrl
 from navigation import safe,CHECK
-
-def executable(name):
-    folder={'Chrome':'Google/Chrome/Application/chrome.exe',
-            'Edge':'Microsoft/Edge/Application/msedge.exe'}[name]
-    for k in ('ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'):
-        if os.environ.get(k):
-            exe=Path(os.environ[k])/folder
-            if exe.is_file():return str(exe)
 
 def allowed(u):
     return safe(u) and not re.search(r'(?i)(?:[?&#]|^)(?:access_token|id_token|code|token|session|password|auth|signature)=',u.toString())

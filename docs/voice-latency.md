@@ -82,3 +82,11 @@ python live_gmail_trial.py --chrome
 Chrome 请求一次，收件人称呼与两项正文要点通过本地关键词和文本回读。没有记录到打开 Gmail 写信页或确认看到草稿的点击，未发信，无法报告账号内保存及加载耗时。点击结束到首次导航为 513.77 ms，实际手动结束等待占首动作约 65%。本次全部其余阶段不变，结束等待从 956 降到约 662 ms 即可减少首动作 20%。本机录音能量离线检查显示句内最长静音随阈值约 260–340 ms，支持继续验证自动分句。勿把回放的模拟松键改进直接套用到现场。
 
 现场两次模型响应，输入文本 4770、音频 126，输出文本 120，约 0.008451 元。本轮截至此处累计约 0.269973 元。11 项 unittest（test_gmail_timing 和 test_voice_config）、test_voice_sources、test_stream_dispatch、check_stream_desktop 和 Chrome 窗口离屏启动检查通过。有离屏 GPU 警告。现场的 Chrome 写信入口先预览并要求用户同意，收件人留空；内容进入 URL 后可能保留在本机历史中，仅适合非敏感测试文本。
+
+## 后续实验，独立 Chrome CLI
+
+用户提出将语音执行迁往终端并复用日常 Chrome。基于 c21694e 独立实现 xy assistant chrome open / voice，复用浏览器安装路径查找，QCoreApplication、Qt 音频和 WebSocket，免启动 Browser、QWebEngineView 与内嵌登录页。仅有 open_mail 和 draft_preview 两个工具，独立提示词，不可用延迟直接对比前面的八工具。现有其他桌面能力没有迁移。非交互请求不能开麦，回车开始和提交，Esc 取消。草稿只显示在终端，输入 DRAFT 才打开无收件人的 Gmail 撰写 URL，正文可能留在历史，勿用于敏感邮件。Chrome 使用当前账号，连接只到打开网址，未接管标签页、验证登录或确认保存。
+
+18:50:49 起 CLI 实际打开 Gmail 一次，返回 requested。另用 check_chrome_voice.py 在同机对同一条真人口令做两次千问回放，拦截浏览器启动，不写信。每轮一条，42 秒预算，均一次请求打开、草稿要点回读通过，均未导入 WebEngine。首轮约 18:51 完成，提交到首动作请求 407 ms，输入文本 975、音频 112、输出文本 91。修正断连检测并补目录后于 18:53:30–18:53:40 复测，391 ms，输入文本 975、音频 112、输出文本 80。四次响应合计约 0.00504 元。含前述实验约 0.275 元。未计入说完至提交或 Chrome 实际加载，未做终端麦克风多轮实测。现场点击试验使用前一版 Qt 面板。
+
+首轮命令树文档漏列两个命令，补齐后 test_chrome_cli、test_xy、test_gmail_timing、test_voice_config 共 28 项通过，check_xy_web.py 通过。可双击 chrome-voice.cmd。默认 desktop.cmd 未替换，未合并。

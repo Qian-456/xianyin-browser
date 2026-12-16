@@ -86,6 +86,10 @@ group('file.settings','配置副本',[
     ('vlc','修改 UTF-8 vlcrc 副本','src dst field value',
      '回读配置行。fullscreen、video-on-top、play-and-exit 取 0 或 1，不验证重启')
 ],local=True)
+group('assistant.chrome','Chrome 邮箱实验',[
+    ('open','使用日常 Chrome 打开 Gmail 邮箱','target','只核验启动请求，登录和页面由用户确认'),
+    ('voice','终端实时语音打开邮箱并起草邮件','','麦克风需本人确认，草稿交接需二次确认，不发送')
+],local=True,dep='Windows Chrome + PySide6')
 group('assistant.apps','应用能力',[
     ('coverage','按应用查可用路径与缺口，省略应用列出全部','app?','按当前 CLI 目录匹配，不检查安装或运行状态')
 ],local=True)
@@ -204,7 +208,7 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+HINTS = dict(target='邮箱、Gmail 或谷歌邮箱',area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
              formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
              shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
              sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
@@ -237,7 +241,11 @@ def describe(path, active, group=False, brief=False):
         return dict(path=path, items=items)
     spec = COMMANDS[path]
     status = 'ready'
-    if spec.mode == 'session' and not active:
+    if path.startswith('assistant.chrome.'):
+        status = 'check_installation' if find_spec('PySide6') else 'missing_dependency'
+        if path=='assistant.chrome.voice' and active:
+            status = 'terminal_required'
+    elif spec.mode == 'session' and not active:
         status = 'session_required'
     elif spec.dependency in ('pptx','PIL','openpyxl','docx') and not find_spec(spec.dependency):
         status = 'missing_dependency'

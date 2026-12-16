@@ -6,6 +6,8 @@ from xy_catalog import COMMANDS, GROUPS, describe
 
 
 ALIASES = {
+    'assistant.chrome.open':'打开邮箱 打开Gmail 谷歌邮箱',
+    'assistant.chrome.voice':'写邮件 起草邮件 语音邮件',
     'office.sheet.xlsx.formula':'公式重算 填充公式 自动求和 计算总计',
     'office.sheet.xlsx.range':'读取区域 查看表格', 'office.sheet.xlsx.fill':'批量填表 写入区域',
     'office.sheet.xlsx.style':'单元格背景色 区域填色',

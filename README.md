@@ -18,6 +18,8 @@
 
 执行明确指令优先使用现有工具。网页可读控件、原生接口、文件处理和视觉识别各有适用范围。我们还没有完成与 Skydive 的同条件对照，也没有证明在所有软件中更快或更省钱。
 
+实验分支可双击 [chrome-voice.cmd](chrome-voice.cmd)，也可用 `.\xy.cmd assistant chrome voice` 在 Windows 终端直接说话，由日常 Chrome 打开 Gmail。仅支持邮箱和待确认草稿，不发送。详见 [CLI 目录](CLI_CATALOG.md) 和 [延迟报告](docs/voice-latency.md)。原桌面入口保持不变。
+
 在仓库根目录运行 `.\xy.cmd list` 查看内部工具，`.\xy.cmd office ppt edit title --help` 查看单个操作。参见 [CLI 目录、会话用法与限制](CLI_CATALOG.md)。旧版 `xianyin_cli.py` 仍然接受原有 JSON 请求。
 
 ## 你不需要懂大模型，也可以教弦音操作你熟悉的软件

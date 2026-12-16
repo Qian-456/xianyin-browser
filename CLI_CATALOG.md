@@ -1,6 +1,16 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。148 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 148 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。150 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 150 个独立后端或语音已全部接入。
+
+## Chrome 直连实验
+
+在 Windows 终端运行，无需 xy session 和内嵌浏览器。复用 browser_handoff.executable 查找本机 Chrome，复用桌面千问配置和 16 kHz PCM。首次按回车同意实时发送音频，看到提示再说话，句末回车提交，Esc 取消。确认预览后输入大写 DRAFT 才会在 Chrome 打开 Gmail 写信页，收件人留空。URL 可能进入历史，仅用非敏感测试内容。未实现收件箱读取、联系人查找、页面回读及发送。浏览器账号由用户核对，requested 只表示交接请求。
+
+```powershell
+.\xy.cmd assistant chrome list
+.\xy.cmd assistant chrome open --target 邮箱
+.\xy.cmd assistant chrome voice
+```
 
 ## 如何浏览
 
@@ -180,6 +190,8 @@ media
   shotcut
     build, inspect                 T  生成 MLT 工程、读取时间线帧区间
 assistant
+  chrome
+    open, voice                    Chrome 邮箱与终端语音草稿
   apps
     coverage                    本地应用能力与缺口查询
   voice
