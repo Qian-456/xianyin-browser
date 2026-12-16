@@ -161,7 +161,18 @@ group('file','文件管理',[
     ('batch','批量给文件加前缀，返回撤回清单','files prefix','逐项核对身份'),
     ('undo','凭 batch 的 receipt 撤回改名','receipt','核对身份、时间、大小及原名空闲')
 ],local=True)
+group('office.ppt.layout','PPT 页面与对象',[
+    ('inspect','按页列出形状编号、名称、文字与位置','src slide','返回顶层形状，单位毫米'),
+    ('background','设置幻灯片纯色背景','src dst slide color'),
+    ('style','设置标题或文本框的字号、颜色和粗体','src dst slide shape size? color? bold?'),
+    ('reorder','把幻灯片移动到指定页序','src dst slide index')
+],local=True,dep='pptx',check='重新打开核对页面或对象')
 group('office.sheet.xlsx','Excel 工作表',[
+    ('inspect','列出工作表名称和范围','src','返回表名和已用范围'),
+    ('range','读取矩形区域','src sheet area','返回公式与原值'),
+    ('fill','批量写入矩形数据','src dst sheet area matrix'),
+    ('formula','自动填充公式并用 LibreOffice 重算','src dst sheet area formula','需 LibreOffice，重开核对公式和数值缓存'),
+    ('style','设置区域底色','src dst sheet area color'),
     ('read','读取单元格','src sheet cell'),
     ('write','写入文字或数字','src dst sheet cell value'),
     ('freeze','冻结首行','src dst sheet'),
@@ -169,6 +180,9 @@ group('office.sheet.xlsx','Excel 工作表',[
     ('filter','按列精确匹配，隐藏不匹配行','src dst sheet column value')
 ],local=True,dep='openpyxl',check='读取原值或重开副本核对目标')
 group('office.doc.docx','Word 正文段落',[
+    ('inspect','查看正文段落编号及样式','src','最多显示前 200 段'),
+    ('spacing','设置段落行距倍数','src dst index spacing'),
+    ('style','设置段落字号、颜色和粗体','src dst index size? color? bold?'),
     ('font','设置段落字体与磅值','src dst index font size'),
     ('paragraph','设置段落对齐','src dst index align'),
     ('heading','指定标题级别','src dst index level')
@@ -190,7 +204,10 @@ group('desktop.guide','屏幕提示',[
     (k,t,'x y text?','全局逻辑像素，十秒自动清除') for k,t in
     [('circle','圈出位置'),('arrow','箭头指向位置'),('highlight','高亮位置')]
 ]+[('clear','清除提示','','关闭提示层')])
-HINTS = dict(sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
+HINTS = dict(area='A1 或 A1:B5，最多 2000 格',matrix='JSON 二维数组，与范围同形',
+             formula='起始格公式，如 =SUM(A2:C2)，按相对引用填充',color='六位十六进制 RGB',
+             shape='顶层形状编号，从 1 开始',bold='yes/no',spacing='0.5–5 倍行距',
+             sheet='精确表名',cell='A1 地址',column='列字母',order='查询 name/size/time，排序 asc/desc',
              limit='1–300',prefix='文件名前缀',receipt='batch 返回的 JSON 数组',
              align='left/center/right',level='1–9',font='字体名',size='字号 1–200 磅',
              image='相对图片路径',x='横坐标',y='纵坐标',mm='宽度，毫米',width='目标宽度 1–8192 像素',root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
@@ -224,12 +241,12 @@ def describe(path, active, group=False, brief=False):
         status = 'session_required'
     elif spec.dependency in ('pptx','PIL','openpyxl','docx') and not find_spec(spec.dependency):
         status = 'missing_dependency'
-    elif spec.dependency == 'LibreOffice' and not (
+    elif (spec.dependency == 'LibreOffice' or path=='office.sheet.xlsx.formula') and not (
             Path(os.environ.get('ProgramFiles','C:/Program Files'))/'LibreOffice/program/soffice.com').is_file():
         status = 'check_installation'
     result = dict(name=path.split('.')[-1], title=spec.title, type='command', status=status)
     if not brief:
-        result.update(path=path, requires=spec.dependency or ('xy session，使用当前窗口' if spec.mode=='session' else '本机'),
+        result.update(path=path, requires='openpyxl + LibreOffice' if path=='office.sheet.xlsx.formula' else spec.dependency or ('xy session，使用当前窗口' if spec.mode=='session' else '本机'),
                       options={'--'+o.rstrip('?').replace('_','-'):
                                dict(required=not o.endswith('?'), hint=HINTS[o.rstrip('?')]) for o in spec.options},
                       check=spec.check, output='JSON；会话操作可能需要在窗口确认并等待反馈')

@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。136 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 136 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。148 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 148 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
@@ -54,6 +54,8 @@
 ```text
 office
   ppt
+    layout
+      inspect, background, style, reorder  C  查看形状、背景、文本样式与页序
     image
       insert, move, resize, align  C  图片插入、移动、缩放及水平对齐
     text
@@ -65,6 +67,7 @@ office
       table-row      C  替换整行单元格文字 (pptx_edit / table_row)
   sheet
     xlsx
+      inspect, range, fill, formula, style  C  工作表、区域、公式重算与底色
       read, write, freeze, sort, filter  C  单元格与简单表操作
     ods
       read           T  读取支持的 ODS 工作表与行
@@ -73,6 +76,7 @@ office
       from-csv       C,T  按列分组、金额汇总、可选最低值，生成 ODS 明细与汇总 (csv_report)
   doc
     docx
+      inspect, spacing, style  C  查看段落、行距及文字样式
       font, paragraph, heading  C  正文段落字体、对齐及标题级别
     odt
       read           T  读取支持的 ODT 段落
@@ -90,7 +94,7 @@ office
 ```
 
 - **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。text 仅接受弦音简版结构，edit 使用 python-pptx 处理受支持的实际文稿。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
-- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 基础编辑见下文，不支持公式重算、图表生成。CSV 汇总应回读明细、组数与总额。
+- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 基础编辑见下文，公式填充支持有限重算，未接入图表生成。CSV 汇总应回读明细、组数与总额。
 - **应用依赖** 见 [WPS 指令](desktop/wps_intent.py)、[文字执行](desktop/wps_writer.py)、[组件分发](desktop/feature_run.py)。export 依赖本机 LibreOffice。打开组件、完成文件写入、渲染保真分别核验。文件格式转换只在 export 注册一次。
 
 ## web · 浏览器
@@ -234,3 +238,20 @@ assistant
 - XLSX 写入将普通数字解析为数值，拒绝以等号开头的内容。排序和筛选限简单表，首行为表头，列用字母。筛选隐藏未命中行，排序要求数据行无样式。Word 操作按正文段落定位，PPT 操作按单页普通图片序号定位。
 - 会话内可依次发送 ["web","element","locate","--name","下载"] 和 ["desktop","guide","circle","--x","300","--y","200","--text","点这里"]，示例坐标需换成返回的全局逻辑坐标。标记十秒消失，界面移动后重新定位。
 - web search results 返回当前页前 30 个符合条件的 HTTPS 候选链接，可能包含导航。web element click 仅对唯一且无遮挡的非表单 button[type=button] 弹窗确认，之后用 web page verify 或 wait 核对预期文字。wait 最多等待十秒。以上会话命令没有自动注册为实时语音工具。
+
+## 办公文件的观察、编辑和回读
+
+先 inspect 定位对象，再写新文件。命令行示例使用 Windows PowerShell 和单写者 work 目录。
+
+~~~powershell
+.\xy.cmd office sheet xlsx inspect --root work --src a.xlsx
+.\xy.cmd office sheet xlsx range --root work --src a.xlsx --sheet Sheet1 --area A1:C4
+.\xy.cmd office sheet xlsx formula --root work --src a.xlsx --dst b.xlsx --sheet Sheet1 --area D2:D4 --formula "=SUM(A2:C2)"
+.\xy.cmd office doc docx spacing --root work --src a.docx --dst b.docx --index 2 --spacing 2
+.\xy.cmd office ppt layout inspect --root work --src a.pptx --slide 1
+.\xy.cmd office ppt layout style --root work --src a.pptx --dst b.pptx --slide 1 --shape 1 --bold yes --color 2255CC
+~~~
+
+- XLSX 区域最多 2000 格。fill 需要同形二维 JSON，接受非空文本或有限数值。formula 单独处理同表算术、SUM、AVERAGE、COUNT、MIN、MAX、ROUND、ABS，按左上格相对引用填充，使用 Windows 本机 LibreOffice 临时配置重算。重开核对公式、工作表名单和目标数值缓存，返回 values。仅处理可信副本，转换可能改变非目标格式或对象，其他 openpyxl 写入可能清空计算缓存，建议最后重算。
+- DOCX 按正文段落编号处理，排除表格及页眉页脚，样式仅覆盖普通文字片段。PPTX 按页内顶层形状序号处理，不进入组合对象。reorder 的 index 是移动后的页码。页面内容变化后重新定位。二者只回读属性，不检查视觉保真。
+- 当前独立评测 file_planner 仍调用旧 xianyin_cli.py。上述操作通过 xy.cmd / xy.py 访问，尚未接入实时模型工具。可运行 python -B -m unittest test_xy_layout，重算用例需要本机 LibreOffice。

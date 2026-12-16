@@ -6,6 +6,13 @@ from xy_catalog import COMMANDS, GROUPS, describe
 
 
 ALIASES = {
+    'office.sheet.xlsx.formula':'公式重算 填充公式 自动求和 计算总计',
+    'office.sheet.xlsx.range':'读取区域 查看表格', 'office.sheet.xlsx.fill':'批量填表 写入区域',
+    'office.sheet.xlsx.style':'单元格背景色 区域填色',
+    'office.doc.docx.spacing':'双倍行距 调整行间距', 'office.doc.docx.style':'正文加粗 文字颜色',
+    'office.ppt.layout.background':'幻灯片背景色 PPT背景颜色',
+    'office.ppt.layout.style':'幻灯片标题颜色 PPT字号',
+    'office.ppt.layout.reorder':'移动幻灯片 调整幻灯片顺序',
     'file.find':'查找文件 搜索文件 找文件 按大小 按日期 最近修改 最大文件 文件排序',
     'file.rename':'重命名 改文件名', 'file.batch':'批量重命名 批量改名 加前缀',
     'file.undo':'撤销改名 撤回重命名 撤回批量改名', 'file.zip.pack':'打包 压缩文件',

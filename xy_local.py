@@ -73,6 +73,9 @@ def execute(key, options):
     dst = local(root, args.pop('dst')) if 'dst' in args else None
     if dst and dst.exists():
         raise FileExistsError(dst.name)
+    if key.startswith(('office.ppt.layout.', 'office.sheet.xlsx.', 'office.doc.docx.')) and leaf in ('inspect','range'):
+        from xy_layout import inspect
+        return dict(status='ok', data=inspect(key,src,args))
     if key == 'office.sheet.xlsx.read':
         from xy_office import read_cell
         return dict(status='ok', data=read_cell(src,args))
@@ -102,6 +105,11 @@ def read(key, root, src):
 
 
 def write(key, root, src, dst, args):
+    if (key.startswith('office.ppt.layout.') or
+        key in ('office.sheet.xlsx.fill','office.sheet.xlsx.formula','office.sheet.xlsx.style',
+                'office.doc.docx.spacing','office.doc.docx.style')):
+        from xy_layout import change
+        return change(key,src,dst,args)
     if key.startswith(('office.sheet.xlsx.', 'office.doc.docx.', 'office.ppt.image.')):
         from xy_office import change
         return change(key,root,src,dst,args), {}
