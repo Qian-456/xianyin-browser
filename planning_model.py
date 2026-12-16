@@ -2,7 +2,7 @@
 import json
 import os
 import re
-from datetime import date
+from prompt_clock import local_time
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -42,7 +42,8 @@ def decide(net, key, task, history, page, callback):
     req.setTransferTimeout(18000)
     req.setRawHeader(b'Authorization', b'Bearer ' + key.encode())
     req.setRawHeader(b'Content-Type', b'application/json')
-    context = dict(today=str(date.today()), task=task, history=history, page=page)
+    now = local_time()
+    context = dict(today=str(now.date()), weekday=now.isoweekday(), utc_offset=now.strftime('%z'), task=task, history=history, page=page)
     body = dict(model=MODEL, temperature=0, max_tokens=650, enable_thinking=False,
                 response_format={'type':'json_object'},
                 messages=[dict(role='system', content=PROMPT),

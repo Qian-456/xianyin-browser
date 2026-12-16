@@ -49,6 +49,8 @@ def run(argv, window=None, reply=emit, submit=None):
     if spec.mode == 'session':
         from xy_session import dispatch
         return dispatch(window, key, values, reply)
+    if key=='office.session' and (window is not None or submit is not None):
+        return dict(status='blocked',reason='standalone_stdio_required')
     from xy_local import execute
     if submit is not None:
         return submit(execute, key, values, reply)

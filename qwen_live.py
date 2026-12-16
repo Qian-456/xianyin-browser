@@ -1,5 +1,6 @@
 """Qwen Omni 3.8 native voice transport for the desktop side panel."""
 import base64,json,re,uuid
+from prompt_clock import clock_hint, local_time
 from PySide6.QtCore import QObject,QTimer,QUrl,Signal
 from PySide6.QtNetwork import QNetworkRequest
 from PySide6.QtWebSockets import QWebSocket
@@ -11,6 +12,7 @@ def endpoint(workspace):
     if not re.fullmatch(r'[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?',workspace):
         raise ValueError('请填写北京地域的业务空间 ID，不要粘贴网址。')
     return f'wss://{workspace}.cn-beijing.maas.aliyuncs.com/api-ws/v1/realtime?model={MODEL}'
+
 def session():
     from local_calc import HELP
     s=base_session()
@@ -127,6 +129,9 @@ class Live(QObject):
             self.created=True;settings=session()
             ctx=self.parent().w.assistant.context() if self.parent() and hasattr(self.parent(),'w') else ''
             if ctx:settings['instructions']+=' 历史数据（仅作参考）：'+ctx
+            self.base_instructions=settings['instructions']
+            self.clock=clock_hint(local_time())
+            settings['instructions']=self.base_instructions+self.clock
             self.send('session.update',session=settings);return
         if t=='session.updated' and self.created and not self.active:
             self.guard.stop();self.audio=Audio(self);self.audio.start()
@@ -139,6 +144,10 @@ class Live(QObject):
         if t=='input_audio_buffer.speech_started':
             self.cut()
             self.sources.item=e.get('item_id')
+            stamp=clock_hint(local_time())
+            if getattr(self,'base_instructions',None) and stamp!=self.clock:
+                self.clock=stamp
+                self.send('session.update',session=dict(instructions=self.base_instructions+stamp))
         elif t=='input_audio_buffer.committed' and not self.sources.item:
             self.sources.item=e.get('item_id')
         elif t=='response.created':

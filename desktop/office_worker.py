@@ -297,10 +297,19 @@ def main():
         shown = None
         if visible:
             shown = bool(doc.CurrentController.Frame.ContainerWindow.isVisible()) if uno else show_copy(path)
+        display = {}
+        if visible:
+            try:
+                if not __package__:
+                    sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+                from desktop.office_view import surface
+                display = surface(path,backend,doc)
+            except Exception:
+                display = dict(maximized=False,foreground=False)
         opened = time.perf_counter()
         data = (sheet_op if family=='sheet' else ppt_op)(doc,op,job['options'],uno)
         applied = time.perf_counter()
-    return dict(version=version, data=data, window_shown=shown, open_ms=round(1000*(opened-start)),
+    return dict(version=version, data=data, window_shown=shown, **display, open_ms=round(1000*(opened-start)),
                 edit_ms=round(1000*(applied-opened)), save_close_ms=round(1000*(time.perf_counter()-applied)))
 
 

@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。120 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。121 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
@@ -52,6 +52,7 @@
 
 ```text
 office
+  session  N  连接已打开文档，按行接收 JSON，直接修改，详见 OFFICE_NATIVE.md
   ppt
     native
       read, text, style, move  N  列出对象、修改文字、设置样式与位置

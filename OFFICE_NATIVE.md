@@ -51,3 +51,22 @@ $common = @('--backend','wps','--root','.\work','--src','deck.pptx')
 原生命令支持 --visible yes，默认 no。操作期间请求显示临时文件，结束后自动关闭副本。可见模式可能切换前台，WPS 表格优先连接可用实例。请勿同时编辑临时副本。仍按文件路径绑定文档，不发送全局按键。返回的 window_shown 表示是否观测到非最小化的 COM 文档窗口或 UNO 报告容器可见，未请求时为空。窗口可能被遮挡，无法确认显示时仍按文件回读独立判断交付结果。
 
 运行 python trial_native.py write add-slide 可复现分段计时，加 --visible 可检查可见模式。open_ms 包括请求显示时的窗口等待，edit_ms 仅统计文档操作，save_close_ms 包括保存和关闭。ms 还包含工作进程和交付核验等开销。
+
+## 复用已打开的文档
+
+运行 `xy.cmd office session --root D:\Work --backend wps`，按行输入 UTF-8 JSON。Microsoft 使用 microsoft。LibreOffice 需要已启用的本机 UNO 管道，使用 libreoffice 并加 --pipe 管道名。不会启动另一套应用代替连接。只在信任的专用目录使用，目录中的已打开工作簿与演示均在授权范围内。
+
+启动时列出本次发现的文档，每种文档只有一个候选时自动选中。多份同类文档用 use 选一次，编号仅在本次连接内有效。切换焦点不会切换目标。连接期间新开的文件需要重新连接才能发现。应用未公开接口的实例可能不在清单内。先看清单核对目标。
+
+```json
+{"op":"list"}
+{"op":"use","id":"1"}
+{"op":"write","range":"B2","values":[[35]]}
+{"op":"read","family":"sheet","range":"B2"}
+{"op":"text","shape":"Headline","text":"季度简报"}
+{"op":"exit"}
+```
+
+修改直接作用于所选文件的内存内容。应用本身可能自动保存或触发事件。无自动撤销。弦音不主动保存、不关文档，退出只释放连接。仅支持已落盘的本地 XLSX 和 PPTX。默认第一个工作表或第一张幻灯片，按需传 sheet 或 slide。其他参数与 native 对应命令相同，去掉 root、backend、src、dst、visible。read 和 style 有歧义时需写 family。write、text 的 verified 表示应用内回读一致，不代表磁盘保存。其他修改返回 requested。写入异常先核对现状，不自动重试。ms 不含初次连接。会话与语音桌面仍分离。
+
+会话修改默认尝试定位目标区域或幻灯片，并请求最大化编辑窗口。located 表示定位调用正常返回，foreground 表示在检查时为系统前台，maximized 表示窗口已最大化。窗口被遮挡、系统拒绝切换焦点或找不到唯一匹配窗口时，不保证用户看见。不会因展示失败重做写入。旧副本路径加 --visible yes 也会请求最大化，完成即关闭副本。

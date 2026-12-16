@@ -153,6 +153,12 @@ HINTS = dict(root='隔离单写者目录',src='相对源路径',dst='相对新�
              query='公开关键词',command='现有演示指令',name='目标名称')
 
 
+group('office','办公文档',[
+    ('session','连接已打开的 XLSX 和 PPTX，按行接收 JSON，自动沿用目标','backend pipe?',
+     '直接修改打开的文档，可能触发自动保存。write 和 text 回读，其他修改仅 requested。输入 {"op":"list"} 查看连接。')
+],local=True)
+HINTS['pipe']='LibreOffice 已有本机 UNO 管道名，仅该后端需要'
+
 for family, title, rows in [
     ('sheet','原生表格 XLSX',[
         ('read','读取矩形区域','range'),
