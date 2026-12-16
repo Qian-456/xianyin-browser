@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。148 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 148 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。155 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 155 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
@@ -55,6 +55,7 @@
 office
   ppt
     layout
+      textbox, notes  C  文本框与备注
       inspect, background, style, reorder  C  查看形状、背景、文本样式与页序
     image
       insert, move, resize, align  C  图片插入、移动、缩放及水平对齐
@@ -67,6 +68,7 @@ office
       table-row      C  替换整行单元格文字 (pptx_edit / table_row)
   sheet
     xlsx
+      pivot, chart, copy-range  C  分组透视、图表和常量复制
       inspect, range, fill, formula, style  C  工作表、区域、公式重算与底色
       read, write, freeze, sort, filter  C  单元格与简单表操作
     ods
@@ -76,6 +78,7 @@ office
       from-csv       C,T  按列分组、金额汇总、可选最低值，生成 ODS 明细与汇总 (csv_report)
   doc
     docx
+      table, list-items  C  文末表格与列表
       inspect, spacing, style  C  查看段落、行距及文字样式
       font, paragraph, heading  C  正文段落字体、对齐及标题级别
     odt
@@ -94,7 +97,7 @@ office
 ```
 
 - **PPT** 见 [占位符编辑](desktop/presentation.py)、[按页读取和替换](desktop/slides.py)、[桌面路由](desktop/service.py)。text 仅接受弦音简版结构，edit 使用 python-pptx 处理受支持的实际文稿。结构化编辑页、表、行从 1 起算。表不唯一时指定表序号，拒绝合并行、列数不匹配或占位符歧义。标题参考样式仅用于标题。回读文字不能证明字号、项目符号、备注或排版正确。
-- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 基础编辑见下文，公式填充支持有限重算，未接入图表生成。CSV 汇总应回读明细、组数与总额。
+- **Excel 与 Calc** 见 [报表](desktop/workbook.py)、[ODF 读写](desktop/office.py)、[转换](desktop/direct.py)。用 sheet 统一表格能力。XLSX 基础编辑见下文，公式填充支持有限重算，支持基础图表生成。CSV 汇总应回读明细、组数与总额。
 - **应用依赖** 见 [WPS 指令](desktop/wps_intent.py)、[文字执行](desktop/wps_writer.py)、[组件分发](desktop/feature_run.py)。export 依赖本机 LibreOffice。打开组件、完成文件写入、渲染保真分别核验。文件格式转换只在 export 注册一次。
 
 ## web · 浏览器
@@ -255,3 +258,19 @@ assistant
 - XLSX 区域最多 2000 格。fill 需要同形二维 JSON，接受非空文本或有限数值。formula 单独处理同表算术、SUM、AVERAGE、COUNT、MIN、MAX、ROUND、ABS，按左上格相对引用填充，使用 Windows 本机 LibreOffice 临时配置重算。重开核对公式、工作表名单和目标数值缓存，返回 values。仅处理可信副本，转换可能改变非目标格式或对象，其他 openpyxl 写入可能清空计算缓存，建议最后重算。
 - DOCX 按正文段落编号处理，排除表格及页眉页脚，样式仅覆盖普通文字片段。PPTX 按页内顶层形状序号处理，不进入组合对象。reorder 的 index 是移动后的页码。页面内容变化后重新定位。二者只回读属性，不检查视觉保真。
 - 当前独立评测 file_planner 仍调用旧 xianyin_cli.py。上述操作通过 xy.cmd / xy.py 访问，尚未接入实时模型工具。可运行 python -B -m unittest test_xy_layout，重算用例需要本机 LibreOffice。
+
+## 新建办公对象
+
+在已安装依赖的 Windows 仓库根目录使用可信小文件。以下操作只写新副本。
+
+~~~powershell
+.\xy.cmd office sheet xlsx pivot --root work --src a.xlsx --dst b.xlsx --sheet Sheet --area A1:B4 --group-by Dept --amount Cost --name Totals
+.\xy.cmd office sheet xlsx chart --root work --src a.xlsx --dst chart.xlsx --sheet Sheet --area A1:B4 --cell E2 --kind line --text Costs
+.\xy.cmd office sheet xlsx copy-range --root work --src a.xlsx --dst copy.xlsx --sheet Sheet --area A1:B4 --target Other --cell C1
+.\xy.cmd office ppt layout textbox --root work --src a.pptx --dst b.pptx --slide 1 --x 10 --y 12 --mm 60 --height 15 --text Overview
+.\xy.cmd office ppt layout notes --root work --src a.pptx --dst notes.pptx --slide 1 --text Explain
+~~~
+
+- 透视表需要 LibreOffice 自带 Python 和 UNO。源区域首行是唯一表头，按一列文本对一列数值常量求和，输出至新表。隔离配置转换整本文件，可能影响其他格式。重开检查透视对象、分组和源区域。图表首列为分类，其余列为数值，支持 line 和 column。区域复制只复制常量，不带格式，目标必须为空。
+- PPT 文本框使用毫米，超出页边界拒绝。notes 追加到已有演讲者备注。DOCX table 的 --matrix 为矩形 JSON 字符串二维数组。list-items 使用 --values 字符串数组和 --kind number 或 bullet，需要模板提供对应的列表样式。两者均追加到文末。
+- 评测路由与复测步骤见 [办公迭代记录](docs/office-iteration.md)。
