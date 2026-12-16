@@ -1,6 +1,6 @@
 # 弦音内部 CLI 能力目录
 
-[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。105 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 105 个独立后端或语音已全部接入。
+[xy.cmd](xy.cmd) 和 [xy.py](xy.py) 复用现有业务代码。110 个叶子来自 [xy_catalog.py](xy_catalog.py)，执行分为[本地操作](xy_local.py)和[窗口会话](xy_session.py)。叶子数量表示命令路径数，不代表 110 个独立后端或语音已全部接入。
 
 ## 如何浏览
 
@@ -128,6 +128,10 @@ file
   mkdir, write-text                C  新目录、新 TXT (mkdir, write_text)
   copy, move                       C  工作区内复制、移动 (copy, move)
   open                             D  按名称或选择打开本地目标
+  mail
+    backup                      本地 EML 逐封归档回读
+  settings
+    vscode, vlc             本地 JSON 或 vlcrc 配置副本
   notes                            T  检查 Markdown 或 TXT 笔记
   zip
     pack                           C,T  打包新 ZIP (zip)
@@ -150,10 +154,14 @@ desktop
     show, clear                    T  查看或确认清空本机桌面技能
   cost                             D  查看操作成本
 media
+  image
+    resize                     本地 PNG/JPEG 等比缩放为 PNG
   inspect                          T  检查支持的图片和视频
   shotcut
     build, inspect                 T  生成 MLT 工程、读取时间线帧区间
 assistant
+  apps
+    coverage                    本地应用能力与缺口查询
   voice
     interrupt, end-call            W  打断、挂断
   task
@@ -178,3 +186,17 @@ assistant
 3. 按“发现 → 绑定对象 → 执行 → 回读 → 语音反馈”验收。打断后先确认已有副作用，禁止把请求已发出播报为任务完成。真实通话与脚本结果分开记录。web research query 复用普通网页搜索，不启动独立规划实验。
 
 回归入口为 `python -B -m unittest test_xy` 和 `python -B check_xy_web.py`。后者使用离屏合成页面及模拟用户确认。
+
+## 按应用发现本地能力
+
+依据 DESKTOP_MODES.md 的八类应用维护场景映射。查询只读当前命令目录，列出相关本地路径和已知缺口。新增命令沿用分组前缀即可被发现，新应用和缺口仍需维护 xy_apps.py。可让规划模型先查应用、按需读帮助、再提交单步参数。未注册的动作停在缺口报告，不能执行模型生成的脚本。
+
+```powershell
+.\xy.cmd assistant apps coverage
+.\xy.cmd assistant apps coverage --app "VS Code"
+.\xy.cmd file settings vscode --root .\work --src settings.json --dst new.json --field editor.wordWrap --value on
+.\xy.cmd file settings vlc --root .\work --src vlcrc --dst vlcrc-new --field fullscreen --value 1
+.\xy.cmd media image resize --root .\work --src in.jpg --dst small.png --width 800
+```
+
+邮件备份用 file mail backup，--files 传 EML 相对路径的 JSON 数组，--dst 指定新 ZIP。最多 300 封共 64 MB。图片用已有 Pillow，输出静态 RGBA PNG，去除元数据。两种配置最多 2 MB，VLC 要求唯一对应行，VS Code 仅严格 JSON 且会重新排版。四项只核验副本，不安装应用、不写入活动配置、不验证界面。可用 python -B -m unittest test_xy_apps 复测。

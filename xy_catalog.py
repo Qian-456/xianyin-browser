@@ -74,6 +74,21 @@ group('file','文件管理',[('open','打开桌面目标','name')])
 group('file.zip','ZIP 压缩',[
     ('pack','新建归档','files dst'), ('inspect','检查归档','src')
 ], local=True, check='回读 ZIP 并检查 CRC')
+group('media.image','静态图片',[
+    ('resize','PNG/JPEG 按宽度等比缩放为 PNG','src dst width','重新解码并比对尺寸和像素，不保留工程图层')
+],local=True,dep='PIL')
+group('file.mail','邮件副本',[
+    ('backup','将指定 EML 备份为新 ZIP','files dst','回读文件名、数量和每封原始字节，不连接邮箱')
+],local=True)
+group('file.settings','配置副本',[
+    ('vscode','修改严格 JSON 中的编辑器显示选项','src dst field value',
+     '回读 JSON。editor.fontSize 8–72、editor.wordWrap on/off、editor.minimap.enabled true/false'),
+    ('vlc','修改 UTF-8 vlcrc 副本','src dst field value',
+     '回读配置行。fullscreen、video-on-top、play-and-exit 取 0 或 1，不验证重启')
+],local=True)
+group('assistant.apps','应用能力',[
+    ('coverage','按应用查可用路径与缺口，省略应用列出全部','app?','按当前 CLI 目录匹配，不检查安装或运行状态')
+],local=True)
 group('media','媒体',[('inspect','检查媒体','src','返回图片或视频信息')],local=True)
 group('media.shotcut','Shotcut 工程',[
     ('build','生成 25 fps MLT 工程','clips dst','回读时间线，不执行渲染'),
@@ -140,7 +155,7 @@ group('assistant.calc','本地计算',[
     ('interval','间隔，例如 2027-01-01 2027-01-08','text')
 ],local=True,check='返回计算结果')
 
-HINTS = dict(root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
+HINTS = dict(width='目标宽度 1–8192 像素',root='隔离单写者目录',src='相对源路径',dst='相对新路径，不覆盖',
              slide='页码，从 1 起',style_from='参考标题页码，从 1 起',row='行号，从 1 起',
              table='表序号，从 1 起',index='序号，从 1 起',line='行号，从 1 起',
              values='JSON 字符串数组，每列一个值',files='JSON 相对路径数组',
@@ -169,7 +184,7 @@ def describe(path, active, group=False, brief=False):
     status = 'ready'
     if spec.mode == 'session' and not active:
         status = 'session_required'
-    elif spec.dependency == 'pptx' and not find_spec('pptx'):
+    elif spec.dependency in ('pptx','PIL') and not find_spec(spec.dependency):
         status = 'missing_dependency'
     elif spec.dependency == 'LibreOffice' and not (
             Path(os.environ.get('ProgramFiles','C:/Program Files'))/'LibreOffice/program/soffice.com').is_file():

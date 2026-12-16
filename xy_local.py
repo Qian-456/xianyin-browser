@@ -58,6 +58,9 @@ def execute(key, options):
     if key.startswith('assistant.calc.'):
         from local_calc import calculate
         return calculate({'date':'日期','interval':'间隔','compare':'比价'}[leaf]+' '+args['text'])
+    if key == 'assistant.apps.coverage':
+        from xy_apps import coverage
+        return dict(status='ok', data=coverage(args.get('app')))
     root = Path(args.pop('root'))
     reject_link(root)
     root = root.resolve(strict=True)
@@ -93,6 +96,15 @@ def read(key, root, src):
 
 
 def write(key, root, src, dst, args):
+    if key == 'media.image.resize':
+        from xy_apps import resize
+        return resize(src, dst, int(args['width']))
+    if key == 'file.mail.backup':
+        from xy_apps import backup
+        return backup(root, strings(args['files']), dst)
+    if key.startswith('file.settings.'):
+        from xy_apps import settings
+        return settings(key.split('.')[-1], src, dst, args['field'], args['value'])
     leaf = key.split('.')[-1]
     if key.startswith('office.ppt.edit.'):
         from desktop.presentation import edit_copy, fields

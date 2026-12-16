@@ -474,3 +474,7 @@ Realtime 会话就绪后中位 0.639 秒，视觉 3200、静音 70 Token，另�
 
 复查桌面入口 desktop.cmd → app.py、评测导入 evaluation/xy_research.py，确认已有 CLI 和语音入口的覆盖差异。参照 OpenDive、OpenSkydive 和 OpenAI 的公开说明，未复制实现或实测竞品。补充 README、技术路线对照、六个贡献任务、Issue / PR 模板。未改变产品调用。
 最初 Linux 全量候选用例有四项缺 Pillow 或 websockets，Windows 部分功能依赖 Qt。将仅标准库的检查独立为 ci_core.py，WSL Debian Python 3.13 与 Windows Python 3.12 各通过 23 项和许可检查。Windows 加测 test_features 6 项及 test_voice_sources 均通过。校正 YAML 引号后解析与相对链接检查通过。未运行 GitHub 托管环境、真实通话、WPS 或竞品对照。
+
+## 2026-12-16 · OSWorld 应用与本地 CLI
+对照应用场景核对已接入与实验能力。验收为本地可重复查询缺口，简单功能能从目录发现、执行并回读，合成回归覆盖失败路径。
+对照原先无动作的场景，新增八类本地能力查询及图片缩放、EML 归档、VLC 与 VS Code 配置副本。分组 check 通过。修复目录缩进不匹配后 test_xy_apps 和 test_xy 共 15 项通过，check_xy_web 通过（离屏 GPU 警告）。未调用模型、复跑基准、验证原应用或真实通话。
