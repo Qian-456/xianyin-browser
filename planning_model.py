@@ -38,7 +38,7 @@ def api_key(key='', config_path=''):
     return ''
 
 
-def decide(net, key, task, history, page, callback):
+def decide(net, key, task, history, page, callback, *, instructions=PROMPT):
     req = QNetworkRequest(QUrl('https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions'))
     req.setAttribute(QNetworkRequest.RedirectPolicyAttribute, QNetworkRequest.ManualRedirectPolicy)
     req.setAttribute(QNetworkRequest.Http2AllowedAttribute, False)
@@ -49,7 +49,7 @@ def decide(net, key, task, history, page, callback):
     context = dict(today=str(now.date()), weekday=now.isoweekday(), utc_offset=now.strftime('%z'), task=task, history=history, page=page)
     body = dict(model=MODEL, temperature=0, max_tokens=650, enable_thinking=False,
                 response_format={'type':'json_object'},
-                messages=[dict(role='system', content=PROMPT),
+                messages=[dict(role='system', content=instructions),
                           dict(role='user', content=json.dumps(context, ensure_ascii=False))])
     reply = net.post(req, json.dumps(body, ensure_ascii=False).encode())
 

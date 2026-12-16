@@ -25,6 +25,8 @@ def arguments(parent,path):
         edit.setToolTip(spec['hint'])
         form.addRow(flag+(' *' if spec['required'] else ''),edit)
         fields[flag] = edit
+        if parent.prefill and path==parent.prefill[1]:
+            edit.setText(parent.prefill[2].get(flag,''))
     buttons = QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
     buttons.button(QDialogButtonBox.Ok).setText('下一步')
     buttons.button(QDialogButtonBox.Cancel).setText('取消')
@@ -70,10 +72,18 @@ class Runner(QDialog):
         w = self.parent()
         path = self.rows[index]['path']
         gen,view = w.gen,w.web
+        self.plan_id += 1
+        proposal = self.prefill
         argv = arguments(self,path)
         if not argv:
             return
-        if gen!=w.gen or view is not w.web or not self.isVisible():
+        if proposal:
+            try:
+                proposal[0].check()
+            except (OSError,ValueError):
+                self.details.setPlainText('文件已变化，未执行。')
+                return
+        if proposal is not self.prefill or gen!=w.gen or view is not w.web or not self.isVisible():
             self.details.setPlainText('窗口已变化，未执行。')
             return
         if self.worker is None:
@@ -99,6 +109,16 @@ class Runner(QDialog):
         self.running = False
         if self.selected_token==token and self.isVisible():
             self.details.setPlainText(json.dumps(result,ensure_ascii=False,indent=2,default=str)[:12000])
+            if self.prefill and result.get('status') in ('error','invalid_arguments'):
+                from xy_planner import diagnosis
+                plan,key,_ = self.prefill
+                self.prefill = None
+                try:
+                    plan.reject(key,diagnosis(result))
+                    self.repair = plan
+                    self.plan_button.setText('根据错误重新规划')
+                except (OSError,ValueError):
+                    self.details.appendPlainText('请重新输入任务。')
         self.refresh_button()
 
     def refresh_button(self):
