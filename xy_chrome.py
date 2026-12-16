@@ -120,7 +120,7 @@ class Turn:
         return 'unexpected'
 
 
-def run_turn(capture, *, timeout=42, activate=None):
+def run_turn(capture, *, timeout=42, activate=None, lane=None):
     """capture(send, pump) must explicitly complete before a response can execute."""
     from PySide6.QtCore import QCoreApplication, QSettings, QUrl
     from PySide6.QtNetwork import QNetworkProxy, QNetworkRequest
@@ -131,7 +131,7 @@ def run_turn(capture, *, timeout=42, activate=None):
     settings = QSettings('BrowserAssistantDemo','Voice')
     key = api_key('',settings.value('dashscopeConfig',''))
     if not key:
-        return 'missing_key',Turn()
+        return 'missing_key',lane or Turn()
     workspace = settings.value('workspace',os.getenv('DASHSCOPE_WORKSPACE_ID',''))
     ws = QWebSocket()
     if settings.value('qwenDirect',False,type=bool):
@@ -139,7 +139,7 @@ def run_turn(capture, *, timeout=42, activate=None):
     ws.setMaxAllowedIncomingMessageSize(4*1024*1024)
     req = QNetworkRequest(QUrl(endpoint(workspace)))
     req.setRawHeader(b'Authorization',('Bearer '+key).encode('ascii'))
-    turn = Turn(activate)
+    turn = lane or Turn(activate)
     deadline = time.monotonic()+timeout
     events = []
     ws.textMessageReceived.connect(events.append)
@@ -160,6 +160,12 @@ def run_turn(capture, *, timeout=42, activate=None):
     def send(kind,**fields):
         ws.sendTextMessage(json.dumps(dict(type=kind,**fields),ensure_ascii=False))
 
+    if lane is not None:
+        def poll():
+            pump()
+            if capture is microphone and cancel_pressed():
+                raise KeyboardInterrupt
+        lane.poll = poll
     try:
         ws.open(req)
         started = False
@@ -171,10 +177,12 @@ def run_turn(capture, *, timeout=42, activate=None):
                 continue
             e = json.loads(events.pop(0))
             t = e['type']
+            if lane is not None:
+                lane.event(e)
             if t=='error':
                 return 'connection_or_service_error',turn
             if t=='session.created':
-                send('session.update',session=config())
+                send('session.update',session=lane.config() if lane is not None else config())
             elif t=='session.updated' and not started:
                 started = True
                 if not capture(send,pump):

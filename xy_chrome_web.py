@@ -220,16 +220,17 @@ def change(win,leaf,opts):
     return dict(status='verified',changed=changed)
 
 
-def execute(leaf,opts):
+def execute(leaf,opts,*,opener=None):
+    open_url = opener or launch
     try:
         if leaf=='visit':
             url = destination(opts['url'])
             require(url and url==opts['url'],'restricted_url')
-            return launch(url)
+            return open_url(url)
         if leaf=='search':
             q = opts['query'].strip()
             require(0<len(q)<=160 and q.isprintable() and not PRIVATE.search(q),'invalid_query')
-            return launch('https://www.bing.com/search?'+urlencode(dict(q=q)))
+            return open_url('https://www.bing.com/search?'+urlencode(dict(q=q)))
         win = selected_window(opts['window'])
         if leaf in KINDS:
             return change(win,leaf,opts)
@@ -240,7 +241,7 @@ def execute(leaf,opts):
             row = one(links(doc,opts['name'],True),'link_missing_or_ambiguous')
             require(row['url']==opts['url'],'changed_destination')
             require(page(win,opts).iface_value.CurrentValue==original,'stale_page')
-            return launch(row['url'])
+            return open_url(row['url'])
         require(opts.get('confirm')=='READ','confirmation_required')
         if leaf=='links':
             return dict(status='ok',items=links(doc,opts.get('query','')))

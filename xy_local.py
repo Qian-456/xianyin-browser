@@ -56,6 +56,9 @@ def execute(key, options):
     args = dict(options)
     leaf = key.split('.')[-1]
     if key.startswith('assistant.chrome.'):
+        if leaf=='talk':
+            from xy_web_voice import talk
+            return talk(args.get('window'))
         if leaf in ('visit','search','links','follow','find','controls','fill','choose','toggle','radio'):
             from xy_chrome_web import execute as web_action
             return web_action(leaf,args)

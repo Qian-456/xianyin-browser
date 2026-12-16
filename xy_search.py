@@ -6,6 +6,7 @@ from xy_catalog import COMMANDS, GROUPS, describe
 
 
 ALIASES = {
+    'assistant.chrome.talk':'语音搜索 语音网页操作',
     'assistant.chrome.search':'必应搜索 搜索网页',
     'assistant.chrome.links':'列出链接 搜索结果',
     'assistant.chrome.find':'页内查找',

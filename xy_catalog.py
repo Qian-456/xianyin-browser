@@ -87,6 +87,7 @@ group('file.settings','配置副本',[
      '回读配置行。fullscreen、video-on-top、play-and-exit 取 0 或 1，不验证重启')
 ],local=True)
 group('assistant.chrome','Chrome 网页与邮箱实验',[
+    ('talk','Chrome 实时语音搜索和网页操作','window?','回车授权和提交，Esc 取消，公开网页片段回传千问'),
     ('visit','在日常 Chrome 打开公开 HTTPS 页面','url','交接请求，页面需另行回读'),
     ('search','必应搜索公开关键词','query','仅请求搜索，请用 links 核对'),
     ('links','列出当前页可用的公开链接','window host confirm query?','确认 READ，最多 40 条'),
