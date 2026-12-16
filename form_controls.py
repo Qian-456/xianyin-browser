@@ -4,7 +4,7 @@ from PySide6.QtWidgets import QMessageBox
 from PySide6.QtCore import Qt,QTimer
 JS=r"""(cmd=>{
  const norm=s=>String(s||'').trim().replace(/\s+/g,' ').replace(/[:：*]$/,'').trim().toLowerCase()
- const fields=Array.from(document.querySelectorAll('select,input[type=date],input[type=number],input[type=search]')).filter(e=>!e.disabled&&!e.readOnly&&!e.multiple&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&e.getClientRects().length)
+ const fields=Array.from(document.querySelectorAll('select,input[type=date],input[type=number],input[type=search],input[type=text],input:not([type])')).filter(e=>!e.matches(":disabled")&&!e.readOnly&&!e.multiple&&(e.type!=="text"||/^(off|on)?$/i.test(e.autocomplete))&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&e.getClientRects().length)
  const label=e=>e.getAttribute('aria-label')||Array.from(e.labels||[]).map(x=>{let n=x.cloneNode(true);n.querySelectorAll('input,select').forEach(c=>c.remove());return n.textContent.trim()}).join(' ')||e.placeholder||e.name||(e.id?'#'+e.id:'')
  const options=e=>Array.from(e.options||[]).filter(o=>!o.disabled&&!o.closest('optgroup[disabled]'))
  if(!cmd.name)return {msg:fields.slice(0,18).map(e=>label(e)+(e.id&&label(e)!=='#'+e.id?' (#'+e.id+')':'')+'  ·  '+(e.options?options(e).slice(0,8).map(o=>o.text).join(' / '):e.type)).join('\n')||'本页没有可识别的标准筛选控件。'}
@@ -18,7 +18,7 @@ JS=r"""(cmd=>{
    value=opts[0].value
  }else{
    const probe=el.cloneNode();probe.value=value
-   if(!probe.value||!probe.validity.valid)return {msg:'请检查数值范围或日期格式。'}
+   if(!probe.value||!probe.validity.valid)return {msg:'请检查字段格式或取值范围。'}
  }
  if(cmd.verify)return {ok:el.value===value}
  if(!cmd.apply)return {ready:true,kind:el.type}

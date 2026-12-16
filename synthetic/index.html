@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弦音 · 网页练习场</title>
+<style>
+*{box-sizing:border-box}body{background:#eff3f6;color:#18334a;font:16px/1.65 "Microsoft YaHei",sans-serif;margin:0}
+main{max-width:990px;margin:5vh auto;padding:18px}header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between}small,output{color:#087267;font-weight:bold}
+h1{margin:4px 0 18px;font-size:32px}h2{font-size:21px;margin:8px 0 22px}
+section{background:white;padding:clamp(16px,4vw,40px);border-radius:16px;box-shadow:0 8px 24px #16344b09}
+button,input,select{font:inherit;border:1px solid #bacad4;border-radius:8px;background:white;color:inherit;padding:7px 13px;max-width:100%}
+button{cursor:pointer}button:hover{border-color:#008371}button.active{background:#18334a;color:white}
+nav{margin:10px 0 18px}nav button{flex:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:9px;border-bottom:1px solid #e1eaee}th{background:#eff6f6}
+label{display:inline-grid;gap:6px;margin:16px 14px 0 0;max-width:100%}
+footer{margin-top:24px}#check{background:#00786b;color:white;border:0}p{color:#536c7c}#seed{width:115px}
+</style>
+<main>
+<header><div><small>弦音　/　离线实验 01</small><h1>网页练习场</h1></div>
+<div>批次 <input id="seed" aria-label="批次" type="number" min="1" max="999999" value="1">
+<button id="again">换一组 ↻</button></div></header>
+<nav></nav>
+<section>
+<small id="code"></small><h2></h2><div id="source" style="overflow:auto"></div>
+<form><div id="fields"></div><footer><button id="check">核验结果</button>
+<button type="reset">重做</button><output aria-live="polite"></output></footer></form>
+</section>
+<footer><span id="progress"></span><button id="save">导出练习记录</button></footer>
+<p>全部为虚构资料，操作只在本页生效。相同批次可复现，刷新前请导出记录。</p>
+</main>
+<script>
+const $=s=>document.querySelector(s)
+const names=['读表定位','条件筛选','预约登记','费用计算','资料核对']
+const historyRows=[]
+let batch=1, index=0, current
+function generate(seed){
+  let state=seed
+  function roll(n){
+    state=(Math.imul(state,1664525)+1013904223)>>>0
+    return Math.floor(state/4294967296*n)
+  }
+  function shuffle(rows){
+    for(let i=rows.length-1;i>0;i--){
+      const j=roll(i+1)
+      ;[rows[i],rows[j]]=[rows[j],rows[i]]
+    }
+    return rows
+  }
+  const table=(cols,rows)=>'<table><tr>'+cols.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+
+    rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</table>'
+  const city=shuffle(['青川','松原','临海']), n=100+roll(800), pay=250+10*roll(9)
+  const slots=['上午','下午','晚间'], slot=slots[roll(3)], count=2+roll(7)
+  const price=12+roll(26), fee=3+roll(8), key='M'+(100+roll(898))
+  const rooms=shuffle(['竹厅','梅厅','兰厅','菊厅'])
+  const departure="14:"+String(roll(60)).padStart(2,"0")
+  return [
+    {task:'查出 '+city[0]+' 站下午的发车时间，按表中格式填写。',
+     source:table(['站点','时段','发车'],shuffle([[city[0],'上午','09:15'],[city[1],'下午','15:20'],[city[0],'下午',departure]])),
+     answer:{发车时间:departure}},
+    {task:'在 '+city[0]+' 找仍在招、最低日薪至少 '+pay+' 元的岗位。填最低日薪最高的岗位编号。',
+     source:table(['编号','城市','日薪 / 元','状态'],shuffle([0,1,2,3,4].map((i)=>[
+       'P'+(n+i),city[+(i===2)],(pay+[0,20,40,60,-10][i])+'–'+(pay+100-i*10),i===3?'已满':'在招']))),
+     answer:{岗位编号:'P'+(n+1)}},
+    {task:'给 '+city[1]+' 站登记 '+slot+' 参观，同行共 '+count+' 人。只填草稿。',
+     source:'本地预约单 · 三项均必填', options:{站点:city,时段:slots},
+     answer:{站点:city[1],时段:slot,人数:String(count)}},
+    {task:'订 '+count+' 张全票，整单用一张优惠券，加上配送费。填应付金额，只写数字。',
+     source:table(['项目','金额'],[['全票',price+' 元 / 张'],['半票',price/2+' 元 / 张'],['优惠券','减 10 元'],['配送费',fee+' 元 / 单']]),
+     answer:{金额:String(count*price-10+fee)}},
+    {task:'对照两份资料，找到「潮汐」最新会场。填写活动代码和会场名。',
+     source:'活动目录'+table(['活动','代码'],shuffle([['潮汐',key],['潮声','M'+n+'A']]))+
+      '<br>场地公告'+table(['代码','版本','会场'],shuffle([[key,'旧版',rooms[1]],[key,'现行',rooms[0]],['M'+n+'A','现行',rooms[2]]])),
+     answer:{活动代码:key,会场:rooms[0]}}
+  ]
+}
+function update(){
+  const passed=new Set(historyRows.filter(r=>r.batch===batch&&r.ok).map(r=>r.index))
+  $('#progress').textContent='本组已通过 '+passed.size+' / 5　累计核验 '+historyRows.length+' 次'
+  $('nav').replaceChildren(...names.map((name,i)=>{
+    const b=document.createElement('button')
+    b.textContent=(passed.has(i)?'✓ ':'0'+(i+1)+' ')+name
+    b.className=i===index?'active':''
+    b.onclick=()=>render(batch,i)
+    return b
+  }))
+}
+function render(seed,i){
+  batch=seed
+  $('#seed').value=batch
+  index=i
+  current=generate(batch)[i]
+  $('#code').textContent='SYN / '+batch+' / 0'+(i+1)
+  $('h2').textContent=current.task
+  $('#source').innerHTML=current.source
+  $('#fields').innerHTML=Object.keys(current.answer).map(k=>{
+    const opts=current.options?.[k]
+    return '<label>'+k+(opts?'<select aria-label="'+k+'"><option value="">请选择</option>'+
+      opts.map(v=>'<option>'+v+'</option>').join('')+'</select>':'<input autocomplete="off" aria-label="'+k+'">')+'</label>'
+  }).join('')
+  $('output').value=''
+  update()
+}
+$('form').onreset=$('form').oninput=()=>{ $('output').value='' }
+$('form').onsubmit=e=>{
+  e.preventDefault()
+  const wrong=Object.keys(current.answer).filter(k=>$('[aria-label="'+k+'"]').value.trim()!==current.answer[k])
+  historyRows.push({version:1,batch,index,skill:names[index],task:current.task,wrong,ok:!wrong.length,time:new Date().toISOString()})
+  $('output').value=wrong.length?'请复查「'+wrong.join('、')+'」':'已通过 ✓'
+  update()
+}
+$('#seed').onchange=e=>render(e.target.validity.valid&&e.target.value?Number(e.target.value):batch,index)
+$('#again').onclick=()=>render(batch%999999+1,index)
+$('#save').onclick=()=>{
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(historyRows,null,2)],{type:'application/json'}))
+  a.download='synthetic-'+Date.now()+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+render(1,0)
+</script></html>
