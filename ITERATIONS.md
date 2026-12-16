@@ -556,3 +556,7 @@ Realtime 会话就绪后中位 0.639 秒，视觉 3200、静音 70 Token，另�
 ## 页内指引第一版
 目标是让 Realtime 按临时编号指向可见按钮或链接。验收为 CLI 与语音共用定位，遮挡、过期和切页拒绝，框选不点击，取消清理。
 已接入千问 browser_guide 与 web guide scan/show/clear。修复参数提示遗漏、同步失效回执，改用有视口的合成页验证定位。test_xy 10 项、check_xy_web（含拒绝共享、遮挡、同名、替换、切页及打断）、execution_test、test_voice_sources 通过。仅离屏与离线工具测试，未调用模型或测试真实麦克风。未接入桌面与截图。
+
+## 桌面指引定位实验
+固定基线 baf870d，独立实验检查网页框选、Windows UIA 控件与截图 OCR 指向。验收按合成目标中心点命中、误指、拒绝和延迟分开报告，验证圈和箭头，不点击，不读用户窗口。
+合成实测网页 40/40、UIA 40/40、截图 OCR 36/40。各拒绝 8/8，截图漏掉无文字设置图标。test_desktop_uia 和 test_desktop_visual 共 10 项通过，check_xy_web 通过。未接入正式桌面路径，未测模型选点与真实通话。见 [实验记录](docs/guide-lab.md)。
