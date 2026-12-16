@@ -11,6 +11,8 @@ class H(BaseHTTPRequestHandler):
  def do_GET(self):
     hits.append(self.path)
     text={'/challenge':'Performing security verification','/deny':'Access Denied','/login':'<input type=password>','/missing':'empty article','/ok':'<main><h1>Success</h1>Electric cars in the local test catalog cost $32,000.</main>'}.get(self.path,'<main>The intermediate page provides enough text for the next decision '+self.path+'</main>')
+    if self.path=='/pending':
+        text="""Performing security verification<button onclick="document.body.innerHTML='<main><h2>Synthetic heading</h2>Local public content is now ready for reading without navigation.</main>'">Finish</button>"""
     self.send_response(403 if self.path in ('/deny','/challenge') else 200)
     self.send_header('Content-Type','text/html');self.end_headers()
     self.wfile.write(('<html><title>Read</title><body>'+text+'</body></html>').encode())
@@ -66,6 +68,34 @@ try:
     waitfor(lambda:not r.held)
     print('challenge and user resume OK',flush=True)
 
+    with patch('call_feedback.play_local') as output,patch('call_feedback.verified_pcm') as synth:
+        for kind in ('verified','connected','ended','failed'):
+            a.play_cue(kind)
+        output.assert_not_called()
+        synth.assert_not_called()
+    # Synthetic single-page challenge. No network action or model retry after user completion.
+    with patch.object(a,'play_cue') as cue:
+        v.setUrl(QUrl(base+'/pending'))
+        waitfor(lambda:r.held=='challenge')
+        r.review_timer.setInterval(120)
+        wait(360)
+        assert r.held and not cue.called
+        before=hits.count('/pending')
+        js(v,"document.querySelector('button').click()")
+        waitfor(lambda:not r.held)
+        waitfor(lambda:'Synthetic heading' in a.log.toPlainText())
+        wait(360)
+        cue.assert_called_once_with('verified')
+        assert hits.count('/pending')==before
+        v.setUrl(QUrl(base+'/pending'))
+        waitfor(lambda:r.held=='challenge')
+        r.cancel()
+        js(v,"document.querySelector('button').click()")
+        wait(450)
+        assert not r.review_timer.isActive() and cue.call_count==1
+        r.reset_page()
+        r.review_timer.setInterval(1250)
+    print('automatic check, one notification and cancellation OK',flush=True)
     assert not hasattr(a,'research')
     with patch.object(r,'run_experiment',side_effect=AssertionError('普通对话误触发实验')), \
          patch('planning_model.api_key',side_effect=AssertionError('不应读取实验密钥')):

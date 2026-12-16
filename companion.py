@@ -15,6 +15,7 @@ def label(box,title,name='mute'):
     box.addWidget(a);return a
 
 class Orb(QPushButton):
+    mode=''
     def __init__(self,parent):
         super().__init__(parent)
         self.setFixedSize(94,94);self.setCursor(Qt.PointingHandCursor)
@@ -57,7 +58,10 @@ class Orb(QPushButton):
             for x,c in [(0,'#007b55ff'),(.28,'#cc7bdcff' if k==0 else '#dde6bcff'),(.6,'#655e4cfa'),(1,'#007b55ff')]:g.setColorAt(x,QColor(c))
             p.setPen(QPen(g,1.35));p.setBrush(g);p.drawPath(a)
         p.setPen(QPen(QColor('#ffffff'),3.2,Qt.SolidLine,Qt.RoundCap))
-        for i,h in enumerate([3,8,12,8,3]):
+        if self.mode:
+            from call_feedback import glyph
+            glyph(p,self.mode,t/2.4,'#ffffff')
+        for i,h in enumerate([] if self.mode else [3,8,12,8,3]):
             h*=.83+(.48 if self.live or hot or self.busy else .18)*sin(t*3+i*1.3)
             p.drawLine(QPointF(i*6-12,-h),QPointF(i*6-12,h))
         if self.live or self.busy:
@@ -175,11 +179,24 @@ class Assistant(QWidget):
         col.addWidget(self.entry);self.entry.returnPressed.connect(self.send)
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
+        self.cues=QCheckBox('提示音')
+        self.cues.setToolTip('接通、挂断、连接失败提示音和验证通过播报')
+        self.cues.setChecked(self.s.value('voice_cues',True,type=bool))
+        self.cues.toggled.connect(lambda on:self.s.setValue('voice_cues',on))
+        v.q.cue.connect(self.play_cue)
         row.addStretch()
         self.cut=btn(row,'打断',self.interrupt,'chip')
         self.cut.setToolTip('停止回答和自动操作，保留通话  Esc')
         row.addWidget(v.mic);btn(row,'发送  ↑',self.send,'go')
-        self.status=label(box,'本地模式  ·  麦克风关闭')
+        from call_feedback import VoiceBadge
+        feedback=QHBoxLayout()
+        feedback.addStretch()
+        self.badge=VoiceBadge(self)
+        feedback.addWidget(self.badge)
+        self.status=label(feedback,'本地模式  ·  麦克风关闭')
+        feedback.addStretch()
+        feedback.addWidget(self.cues)
+        box.addLayout(feedback)
         box.addWidget(v.text)
         self.tts=None
         if not w.testing:
@@ -195,6 +212,21 @@ class Assistant(QWidget):
         else:self.setup()
         if w.testing or type(w).__name__=='Demo':tabs.setCurrentIndex(3);self.orb.hide()
         else:side.hide()
+    def play_cue(self,kind):
+        from PySide6.QtGui import QGuiApplication
+        if (self.w.testing or QGuiApplication.platformName() in ('offscreen','minimal')
+                or not self.cues.isChecked()):return
+        from call_feedback import tone,verified_pcm,play_local
+        try:
+            pcm=verified_pcm() if kind=='verified' else tone(kind)
+            q=self.v.q
+            if q.active and q.audio:
+                q.audio.play(pcm)
+            else:
+                play_local(self,pcm)
+        except Exception:
+            self.w.statusBar().showMessage('语音提示不可用，仍可查看文字状态',4000)
+
     def eventFilter(self,o,e):
         if e.type()==QEvent.Resize:self.orb.move(o.width()-108,o.height()-110)
         return False
@@ -224,7 +256,10 @@ class Assistant(QWidget):
         self.game_stop.setText('停止操作   ·   Esc' if playing else '自动玩 2048   ·   100 步')
 
         live=self.v.q.ws is not None or self.v.active
+        mode=self.v.q.mode() if self.v.isq() else ''
+        self.badge.set_mode(mode)
         for orb in self.side.findChildren(Orb)+[self.orb]:
+            orb.mode=mode
             orb.busy=bool(playing or self.pending or self.proc or getattr(self,'fetching',None) or self.nav_pending or self.w.busy)
             if orb is not self.orb:orb.live=live
         if live!=self.orb.live:
@@ -235,6 +270,9 @@ class Assistant(QWidget):
         self.v.mic.setVisible(live)
         self.cut.setVisible(bool(live or (self.tts and self.tts.state()==QTextToSpeech.Speaking)))
         status=self.v.call_status()
+        if mode=='speaking':status='已接通 · 正在播报，可随时打断'
+        elif mode=='hearing':status='已接通 · 听到你在说话'
+        elif mode=='thinking':status='已接通 · 正在思考'
         if self.pending or self.proc:
             status+=' · '+('正在整理本地报告…' if self.proc else '正在读取本页…')
         self.status.setText(status)

@@ -17,6 +17,7 @@ def endpoint(workspace):
 def session():
     from local_calc import HELP
     s=base_session()
+    s['instructions']+='没有指定搜索引擎时优先必应，用户明确指定时遵循指定来源。'
     s['instructions']+='活动名词包括黑客松、黑客松比赛（Hackathon）。不要把专名改写成同音字。用户说到一半时等补充，简短收尾不追问。'
     s['instructions']+='用户插话时优先理解最新更正，保留未改动的目标。搜索保留完整专名，换源沿用原关键词。不清楚时只问一次，等待新信息，不重复追问。'
     s['instructions']+='收到 alternative_available 时，原站已暂停，不得再访问或处理验证。重新判断当前用户目标。仅对不限定来源的公开只读问题，若另一独立来源能等价回答，立即用 browser_open 打开其公开 HTTPS 地址或用“必应 搜索 关键词”“百度 搜索 关键词”换搜索引擎。每次受阻重新判断，不能确定、已无合适来源或涉及账户就请用户接手。'
@@ -43,7 +44,7 @@ class Audio(QObject):
         self.pump=QTimer(self);self.pump.setInterval(15);self.pump.timeout.connect(self.flush)
         from playback_reference import PlaybackReference
         self.echo=PlaybackReference()
-        self.sink=None;self.mic=None
+        self.sink=None;self.mic=None;self.playing_until=0
     def start(self):
         inp=QMediaDevices.defaultAudioInput();out=QMediaDevices.defaultAudioOutput()
         if inp.isNull() or out.isNull() or not inp.isFormatSupported(fmt(16000)) or not out.isFormatSupported(fmt(24000)):
@@ -67,12 +68,14 @@ class Audio(QObject):
             if n>0:
                 written=self.writer.write(bytes(self.buf[:n]))
                 if written>0:
+                    self.playing_until=time.monotonic()+.20
                     self.echo.written(self.buf[:written])
                     del self.buf[:written]
     def play(self,data):
         if len(self.buf)+len(data)>48000*45:raise RuntimeError('播放缓冲过长，请重拨。')
         self.buf.extend(data)
     def interrupt(self):
+        self.playing_until=0
         self.buf.clear()
         if self.sink:
             self.sink.reset();self.writer=self.sink.start()
@@ -84,6 +87,16 @@ class Audio(QObject):
         self.deleteLater()
 
 class Live(QObject):
+    cue=Signal(str)
+    activity='listening'
+
+    def mode(self):
+        if not self.active:return 'connecting' if self.ws is not None else ''
+        if self.muted:return 'muted'
+        if self.audio and (self.audio.buf or time.monotonic()<self.audio.playing_until):
+            return 'speaking'
+        return self.activity
+
     state=Signal(str)
     caption=Signal(str)
     tool=Signal(str,str,str)
@@ -125,6 +138,7 @@ class Live(QObject):
 
     def user_words(self,words):
         from voice_turns import normalized
+        self.activity='listening'
         self.sources.goal=words
         key=normalized(words)
         # Only suppress a brief close match to recent played speech. Don't block new instructions.
@@ -179,6 +193,7 @@ class Live(QObject):
         except RuntimeError as e:self.close('音频异常，已挂断。请检查输入和输出设备。')
         except (ValueError,TypeError,KeyError,AttributeError):self.close('收到无法识别的千问事件，已挂断。')
     def cut(self,voice=False):
+        self.activity='hearing' if voice else 'listening'
         self.drop_queue()
         self.local_search=None
         self.silent_turn=False
@@ -204,7 +219,9 @@ class Live(QObject):
             self.send('session.update',session=settings);return
         if t=='session.updated' and self.created and not self.active:
             self.guard.stop();self.audio=Audio(self);self.audio.start()
-            self.active=True;self.state.emit('正在听，请说话');return
+            self.active=True;self.activity='listening'
+            self.cue.emit('connected')
+            self.state.emit('正在听，请说话');return
         if not self.active:return
         if t=='conversation.item.input_audio_transcription.completed' and e.get('transcript'):
             item=e.get('item_id')
@@ -238,14 +255,19 @@ class Live(QObject):
             if getattr(self,'base_instructions',None) and stamp!=self.clock:
                 self.clock=stamp
                 self.send('session.update',session=dict(instructions=self.base_instructions+stamp))
+        elif t=='input_audio_buffer.speech_stopped':
+            self.activity='thinking'
+            self.state.emit('正在理解你的话')
         elif t=='input_audio_buffer.committed':
+            self.activity='thinking'
             if self.sources.item and e.get('item_id') not in (None,self.sources.item):return
             self.sources.item=self.sources.item or e.get('item_id')
             if not self.sources.goal:
                 self.waiting=True
                 self.wait_asr.start(1200)
         elif t=='response.created':
-            self.ignore=False;self.transcript='';self.state.emit('千问正在回答')
+            self.activity='thinking'
+            self.ignore=False;self.transcript='';self.state.emit('正在思考')
         elif t=='response.audio.delta' and not self.ignore:
             self.turns.play(self.audio,base64.b64decode(e['delta'],validate=True))
         elif t in ('response.audio_transcript.delta','response.text.delta') and not self.ignore:
@@ -253,6 +275,7 @@ class Live(QObject):
             self.turns.delta(self.audio,self.transcript)
             if not self.turns.compare:self.caption.emit(self.transcript[-95:])
         elif t=='response.done' and not self.ignore:
+            self.activity='listening'
             r=e.get('response',{})
             if r.get('status')=='failed':return self.close('千问回复失败，请检查模型权限和额度。')
             if r.get('status','completed')!='completed':return
@@ -297,6 +320,7 @@ class Live(QObject):
             return
         self.pending=None;self.output(cid,result);self.send('response.create')
     def close(self,reason='已挂断'):
+        sound='ended' if self.active else 'failed' if self.ws is not None and reason!='已挂断' else ''
         self.sources.reset()
         self.turns=TurnGuard()
         self.reset_input()
@@ -305,5 +329,6 @@ class Live(QObject):
         if self.audio:self.audio.close();self.audio=None
         if ws:ws.abort();ws.deleteLater()
         self.caption.emit('');self.transcript='';self.ended.emit(reason)
+        if sound:self.cue.emit(sound)
 
 

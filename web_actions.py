@@ -9,7 +9,7 @@ def target(t,demo):
     m=re.fullmatch(r'(?:在)?(百度|必应|boss直聘|boss|github)?\s*(?:搜索|搜一下|查找|搜)\s*(.+)',t,re.I)
     if m:
         service=(m[1] or '').lower()
-        base={'boss':'https://www.zhipin.com/web/geek/job?query=','boss直聘':'https://www.zhipin.com/web/geek/job?query=','github':'https://github.com/search?q=','必应':'https://www.bing.com/search?q='}.get(service,'https://www.baidu.com/s?wd=')
+        base={'boss':'https://www.zhipin.com/web/geek/job?query=','boss直聘':'https://www.zhipin.com/web/geek/job?query=','github':'https://github.com/search?q=','百度':'https://www.baidu.com/s?wd='}.get(service,'https://www.bing.com/search?q=')
         return QUrl(base+quote(m[2],safe=''))
     t=SITES.get(k,t)
     if not t or len(t)>500 or re.search(r'[\s\\\x00-\x1f]',t):return
