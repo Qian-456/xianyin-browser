@@ -15,7 +15,9 @@ LABELS = dict(connecting='连接中', listening='正在听', hearing='听到你�
 
 @lru_cache(maxsize=3)
 def tone(kind):
-    notes = {'connected':(659,988),'ended':(784,523),'failed':(440,330)}[kind]
+    if kind=='connected':
+        return ding()
+    notes = {'ended':(784,523),'failed':(440,330)}[kind]
     pcm=array('h')
     for hz in notes:
         for i in range(2400):
@@ -24,22 +26,51 @@ def tone(kind):
     return pcm.tobytes()
 
 
+VERIFIED_TEXT='验证通过，开始读取。'
+
+
+def verified_path():
+    import os
+    from pathlib import Path
+    return Path(os.environ['LOCALAPPDATA'])/'BrowserAssistantOrb'/'cues'/'verified-tina-v1.wav'
+
+
+def read_clip(path):
+    import wave
+    if path.stat().st_size>250000:
+        raise ValueError('cue file too large')
+    with wave.open(str(path),'rb') as src:
+        n=src.getnframes()
+        if (src.getframerate(),src.getsampwidth(),src.getnchannels())!=(24000,2,1) or not 12000<=n<=120000:
+            raise ValueError('unsupported cue format')
+        pcm=src.readframes(n)
+        if len(pcm)!=2*n or not any(pcm):
+            raise ValueError('empty or truncated cue')
+        return pcm
+
+
+@lru_cache(maxsize=1)
+def ding():
+    # Fast, soft strike with a long fundamental and two quieter partials.
+    from math import exp
+    pcm=array('h')
+    for i in range(14400):
+        t=i/24000
+        env=(1-exp(-1100*t))*exp(-8*t)*min(1,(14400-i)/960)
+        x=sin(2*pi*1046.5*t)+.27*exp(-9*t)*sin(2*pi*2096*t)+.09*exp(-17*t)*sin(2*pi*2950*t)
+        pcm.append(round(5100*env*x))
+    return pcm.tobytes()
+
+
 @lru_cache(maxsize=1)
 def verified_pcm():
-    # Fixed text only. Keep the speech in memory, using the local Chinese voice.
-    from win32com.client import Dispatch
-    import numpy as np
-    voice,stream=Dispatch('SAPI.SpVoice'),Dispatch('SAPI.SpMemoryStream')
-    voices=[v for v in voice.GetVoices() if '804' in v.GetAttribute('Language').lower().split(';')]
-    if not voices:
-        raise RuntimeError('Chinese speech voice unavailable')
-    voice.Voice=voices[0]
-    voice.Rate=2
-    stream.Format.Type=18
-    voice.AudioOutputStream=stream
-    voice.Speak('验证通过，开始读取。')
-    pcm=np.frombuffer(bytes(stream.GetData()),dtype='<i2')
-    return np.interp(np.arange(0,len(pcm),2/3),np.arange(len(pcm)),pcm).astype('<i2').tobytes()
+    import wave
+    try:
+        speech=read_clip(verified_path())
+    except (KeyError,OSError,EOFError,ValueError,wave.Error):
+        # An unconfigured checkout still has a chime and the visible status line.
+        return ding()
+    return ding()+speech
 
 
 def play_local(owner,pcm):

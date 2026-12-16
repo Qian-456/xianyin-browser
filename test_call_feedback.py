@@ -13,9 +13,31 @@ class FeedbackTest(unittest.TestCase):
                            ('必应 搜索 测试','www.bing.com'),('github 搜索 test','github.com')]:
             self.assertEqual(target(words,None).host(),host)
 
+    def test_cached_cue(self):
+        import wave
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from call_feedback import verified_pcm,ding
+        self.addCleanup(verified_pcm.cache_clear)
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/'local.wav'
+            with patch('call_feedback.verified_path',return_value=path),patch('socket.socket.connect',side_effect=AssertionError):
+                verified_pcm.cache_clear()
+                self.assertEqual(verified_pcm(),ding())
+                for rate in (16000,24000):
+                    samples=b'\x20\x01'*rate
+                    with wave.open(str(path),'wb') as wav:
+                        wav.setparams((1,2,rate,0,'NONE','none'))
+                        wav.writeframes(samples)
+                    verified_pcm.cache_clear()
+                    self.assertEqual(verified_pcm(),ding()+samples if rate==24000 else ding())
+                path.write_bytes(b'bad')
+                verified_pcm.cache_clear()
+                self.assertEqual(verified_pcm(),ding())
+
     def test_cues(self):
         self.assertEqual(len({tone(kind) for kind in ('connected','ended','failed')}),3)
-        self.assertEqual(len(tone('connected')),9600)
+        self.assertEqual(len(tone('connected')),28800)
         app=QCoreApplication.instance() or QCoreApplication([])
         live=Live()
         events=[]
