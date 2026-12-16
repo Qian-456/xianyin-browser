@@ -82,6 +82,9 @@ def timed(name):
 
 
 def identify(cmd):
+    from .tab_close import CloseTab
+    if isinstance(cmd,CloseTab):
+        return cmd.app,'关闭标签页',''
     from .features import Request,app_name
     from .wps_intent import Plan
     if isinstance(cmd,Request):
