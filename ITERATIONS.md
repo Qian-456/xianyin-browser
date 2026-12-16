@@ -462,3 +462,6 @@ Realtime 会话就绪后中位 0.639 秒，视觉 3200、静音 70 Token，另�
 
 复查桌面入口 desktop.cmd → app.py、评测导入 evaluation/xy_research.py，确认已有 CLI 和语音入口的覆盖差异。参照 OpenDive、OpenSkydive 和 OpenAI 的公开说明，未复制实现或实测竞品。补充 README、技术路线对照、六个贡献任务、Issue / PR 模板。未改变产品调用。
 最初 Linux 全量候选用例有四项缺 Pillow 或 websockets，Windows 部分功能依赖 Qt。将仅标准库的检查独立为 ci_core.py，WSL Debian Python 3.13 与 Windows Python 3.12 各通过 23 项和许可检查。Windows 加测 test_features 6 项及 test_voice_sources 均通过。校正 YAML 引号后解析与相对链接检查通过。未运行 GitHub 托管环境、真实通话、WPS 或竞品对照。
+
+## 2026-12-16 · [页内语音引导调研](docs/page-guide.md)
+目标是读搜索结果和教程、在原页对话、指出功能并按需代操作。验收为核对现有入口与局限、上游商用许可和接入成本，提供分阶段验收用例。仅调研，不注册新工具。
