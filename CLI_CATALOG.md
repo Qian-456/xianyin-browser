@@ -173,7 +173,7 @@ assistant
 现有独立入口为 `python -B xianyin_cli.py --root <隔离目录>`，标准输入接收一个 JSON 请求，例如 `{"actions":[]}`。限一次性单写者目录，最多 32 个动作，按序执行，已完成动作不会自动撤销。返回 completed、error、state，须另核验业务结果。目录上限 300 项。桌面入口为同一工作树的 desktop.cmd → app.py → companion.py。不能假定旧 CLI 已与语音会话互通。
 
 1. [Realtime](qwen_live.py) 当前为 qwen3.8-omni-flash-realtime。现有工具为 browser_open、browser_inspect、browser_follow、browser_control、xunye_read_fields、local_calc、end_call。参见[语音工具路由](voice.py)和[字段采集](app.py)。桌面转写另走助手路由。目录叶子不等于模型已注册工具。
-2. [网页 Planner](planning_model.py) 默认 qwen-flash，可用 XIANYIN_PLANNER_MODEL 配置。优先复用通话面板密钥，支持 DASHSCOPE_API_KEY。当前 JSON 输出，关闭深度思考。独立文件规划实验不改变桌面配置。
+2. [网页 Planner](planning_model.py) 默认 qwen-flash，可用 XIANYIN_PLANNER_MODEL 配置。桌面通话与网页规划共用百炼配置，依次读取本次手动输入、DASHSCOPE_API_KEY、本机 Voice 设置的 dashscopeConfig 文件路径。未指定时沿用程序目录的实时语音对比/.env。只读取该文件的 DASHSCOPE_API_KEY，不写回密钥。当前 JSON 输出，关闭深度思考。独立文件规划实验不改变桌面配置。
 3. 按“发现 → 绑定对象 → 执行 → 回读 → 语音反馈”验收。打断后先确认已有副作用，禁止把请求已发出播报为任务完成。真实通话与脚本结果分开记录。web research query 复用普通网页搜索，不启动独立规划实验。
 
 回归入口为 `python -B -m unittest test_xy` 和 `python -B check_xy_web.py`。后者使用离屏合成页面及模拟用户确认。

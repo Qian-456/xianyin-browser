@@ -3,12 +3,13 @@ from PySide6.QtCore import Qt,QProcess,QSettings
 from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QComboBox,
     QLineEdit,QDialog,QFormLayout,QDialogButtonBox)
 from voice import Voice
+from planning_model import api_key
 from qwen_live import Live,MODEL,endpoint
 
 class Calls(QWidget):
     def __init__(self,w):
         super().__init__(w)
-        self.w=w;self.key='';self.settings=QSettings('BrowserAssistantDemo','Voice')
+        self.w=w;self._session_key='';self.settings=QSettings('BrowserAssistantDemo','Voice')
         self.workspace=self.settings.value('workspace',os.environ.get('DASHSCOPE_WORKSPACE_ID',''))
         self.signed=self.active=self.muted=False
         self.layoutBox=box=QVBoxLayout(self);box.setSpacing(7);box.setContentsMargins(0,0,0,0)
@@ -33,12 +34,21 @@ class Calls(QWidget):
         self.q=Live(self);self.q.turn.connect(lambda role,text:self.w.assistant.spoken(role,text));self.q.state.connect(self.qstatus);self.q.read.connect(self.voice.ask);self.q.navigate.connect(self.voice.navigate);self.q.tool.connect(self.voice.tool)
         self.q.ended.connect(self.ended);self.q.caption.connect(self.caption);self.q.interrupted.connect(self.voice.clear);self.q.interrupted.connect(lambda:self.w.assistant.interrupt(remote=True))
         self.provider.currentIndexChanged.connect(self.choose);self.choose()
+    @property
+    def key(self):
+        # Resolve again at dial time so rotating the local key needs no restart.
+        return api_key(self._session_key, self.settings.value('dashscopeConfig',''))
+
     def isq(self):return self.provider.currentIndex()==0
     def choose(self,*_):
         self.voice.clear();self.caption('')
         self.settings.setValue('last','qwen' if self.isq() else 'brah')
         self.voice.cloud=self.q if self.isq() else None
-        self.info.setText('北京 · 首次使用请配置百炼。通话会发送语音并可能计费。' if self.isq() else '打开 Brah 后在这里拨号。通话会向 OpenAI 发送语音。')
+        if self.isq():
+            state='已读取百炼配置' if self.key else '请配置百炼 API Key'
+            self.info.setText('北京 · '+state+'。通话会发送语音并可能计费。')
+        else:
+            self.info.setText('打开 Brah 后在这里拨号。通话会向 OpenAI 发送语音。')
         self.sync()
     def sync(self,*_):
         running=self.voice.proc.state()!=QProcess.NotRunning
@@ -75,9 +85,9 @@ class Calls(QWidget):
         form.addRow('模型',QLabel(MODEL))
         workspace=QLineEdit(self.workspace);workspace.setPlaceholderText('选填，留空试用北京公共连接')
         token=QLineEdit();token.setEchoMode(QLineEdit.Password)
-        token.setPlaceholderText('留空沿用当前密钥' if self.key or os.environ.get('DASHSCOPE_API_KEY') else '百炼 API Key')
+        token.setPlaceholderText('留空沿用当前密钥' if self.key else '百炼 API Key')
         form.addRow('业务空间 ID',workspace);form.addRow('API Key',token)
-        form.addRow(QLabel('只保存空间 ID。密钥仅用于本次程序运行，关闭程序后清除。\n语音直连阿里云百炼，网页字段须单独确认。建议戴耳机。'))
+        form.addRow(QLabel('手动输入的密钥仅本次有效。留空复用已有配置。\n语音直连阿里云百炼，网页字段须单独确认。建议戴耳机。'))
         msg=QLabel();msg.setStyleSheet('color:#ab4325');form.addRow(msg)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText('保存配置');buttons.button(QDialogButtonBox.Cancel).setText('取消')
@@ -85,10 +95,10 @@ class Calls(QWidget):
         def save():
             try:endpoint(workspace.text().strip())
             except ValueError as e:msg.setText(str(e));return
-            key=token.text().strip() or self.key or os.environ.get('DASHSCOPE_API_KEY','')
+            key=token.text().strip() or self.key
             if len(key)<8 or not key.isascii() or not key.isprintable() or ' ' in key:
                 msg.setText('请填写有效的百炼 API Key');return
-            self.workspace=workspace.text().strip();self.key=key
+            self.workspace=workspace.text().strip();self._session_key=token.text().strip() or self._session_key
             self.settings.setValue('workspace',self.workspace);d.accept()
         buttons.accepted.connect(save)
         ok=d.exec()==QDialog.Accepted;token.clear();d.deleteLater()
@@ -97,9 +107,10 @@ class Calls(QWidget):
     def toggle(self):
         if self.isq():
             if self.q.ws is not None:self.q.close();return
-            if not (self.key or os.environ.get('DASHSCOPE_API_KEY')):
+            key=self.key
+            if not key:
                 self.configure();return
-            try:self.q.open(self.workspace,self.key or os.environ.get('DASHSCOPE_API_KEY',''))
+            try:self.q.open(self.workspace,key)
             except ValueError as e:self.info.setText(str(e))
             self.sync()
         elif self.voice.ready and not self.signed:self.voice.send(dict(command='login'))
@@ -113,6 +124,6 @@ class Calls(QWidget):
     def ended(self,status):
         self.voice.clear();self.info.setText(status);self.sync()
     def stop(self):
-        self.q.close();self.key='';self.voice.stop()
+        self.q.close();self._session_key='';self.voice.stop()
 
 

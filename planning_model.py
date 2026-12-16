@@ -21,17 +21,20 @@ open 的格式 {"action":"open","url":"完整公开 HTTPS 地址","reason":"简�
 无可靠替代、需要用户或不值得继续时 {"action":"stop","reason":"中文说明"}。"""
 
 
-def api_key(key=''):
+def api_key(key='', config_path=''):
     key = key or os.getenv('DASHSCOPE_API_KEY')
     if key:
         return key
     # 沿用本项目实时语音测试的百炼配置，不复制或写回密钥。
-    config = Path(__file__).with_name('实时语音对比') / '.env'
-    if config.is_file():
-        for line in config.read_text('utf-8-sig').splitlines():
-            name, _, value = line.partition('=')
-            if name.strip() == 'DASHSCOPE_API_KEY':
-                return value.strip().strip("'\"")
+    config = Path(config_path) if config_path else Path(__file__).with_name('实时语音对比') / '.env'
+    try:
+        lines = config.read_text('utf-8-sig').splitlines()
+    except (OSError, UnicodeError, ValueError):
+        return ''
+    for line in lines:
+        name, sep, value = line.partition('=')
+        if sep and name.strip() == 'DASHSCOPE_API_KEY':
+            return value.strip().strip("'\"").strip()
     return ''
 
 
