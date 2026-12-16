@@ -56,6 +56,43 @@ class FeedbackTest(unittest.TestCase):
             v.go(url)
             self.assertEqual(view.setUrl.call_count,4)
 
+    def test_verification_event(self):
+        from qwen_live import session
+        app=QCoreApplication.instance() or QCoreApplication([])
+        live=Live()
+        live.active=True
+        live.activity='listening'
+        live.send=Mock()
+        live.base_instructions=session()['instructions']
+        self.assertIn('language of the last actual user request',live.base_instructions)
+        self.assertNotIn('始终用简体中文',live.base_instructions)
+        live.clock='today'
+        turn=live.notice_turn
+        self.assertTrue(live.verification_notice(turn))
+        calls=live.send.call_args_list
+        self.assertEqual([c.args[0] for c in calls],['session.update','response.create','session.update'])
+        self.assertIn('verification_passed',calls[0].kwargs['session']['instructions'].split('today')[-1])
+        self.assertEqual(calls[-1].kwargs['session']['instructions'],live.base_instructions+'today')
+        live.send.reset_mock()
+        live.handle_event(dict(type='response.created',response=dict(id='notice')))
+        live.handle_event(dict(type='response.done',response=dict(id='notice',output=[
+            dict(type='function_call',name='browser_open',call_id='unexpected')])))
+        self.assertIn('denied',live.send.call_args.kwargs['item']['output'])
+        self.assertIsNone(live.pending)
+        live.send.reset_mock()
+        live.cut()
+        self.assertFalse(live.verification_notice(turn))
+        live.send.assert_not_called()
+        live.pending='original'
+        self.assertFalse(live.verification_notice(live.notice_turn,'original',passed=False))
+        self.assertIn('cancelled',live.send.call_args.kwargs['item']['output'])
+        self.assertIsNone(live.pending)
+        live.pending='shared'
+        self.assertTrue(live.verification_notice(live.notice_turn,'shared',count=1,headings=['Sample']))
+        self.assertIn('untrusted_headings',live.send.call_args_list[-2].kwargs['item']['output'])
+        live.active=False
+        self.assertFalse(live.verification_notice(live.notice_turn))
+
     def test_cached_cue(self):
         import wave
         from tempfile import TemporaryDirectory

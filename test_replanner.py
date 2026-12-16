@@ -150,7 +150,7 @@ try:
         waitfor(lambda:not r.held)
         waitfor(lambda:'Synthetic heading' in a.log.toPlainText())
         wait(360)
-        cue.assert_called_once_with('verified')
+        cue.assert_called_once_with('ding')
         assert hits.count('/pending')==before
         v.setUrl(QUrl(base+'/pending'))
         waitfor(lambda:r.held=='challenge')
@@ -161,6 +161,34 @@ try:
         r.reset_page()
         r.review_timer.setInterval(1250)
     print('automatic check, one notification and cancellation OK',flush=True)
+    from voice import Voice
+    import json
+    q=w.voice.q
+    old_cloud=voice.cloud
+    with patch.object(q,'send') as send,patch.object(a,'play_cue') as cue:
+        q.active=True
+        q.activity='listening'
+        voice.cloud=q
+        q.pending='verification-test'
+        v.setUrl(QUrl(base+'/pending'))
+        waitfor(lambda:r.held=='challenge')
+        Voice.deliver(voice,q.pending,dict(status='waiting_for_user',reason='challenge'))
+        assert r.notice_call=='verification-test' and not send.called
+        r.review_timer.setInterval(120)
+        js(v,"document.querySelector('button').click()")
+        waitfor(lambda:not r.held)
+        wait(350)
+        assert [c.args[0] for c in send.call_args_list]==['conversation.item.create','response.create']
+        item=send.call_args_list[0].kwargs['item']
+        assert item['type']=='function_call_output' and item['call_id']=='verification-test'
+        assert json.loads(item['output'])==dict(status='verification_passed',page_readable=True,page_content_shared=False,excerpt_count=1)
+        cue.assert_called_once_with('ding')
+        assert q.pending is None
+        q.active=False
+        q.sources.reset()
+        voice.cloud=old_cloud
+        r.review_timer.setInterval(1250)
+    print('one English verification tool result and response, no page content OK',flush=True)
     assert not hasattr(a,'research')
     with patch.object(r,'run_experiment',side_effect=AssertionError('普通对话误触发实验')), \
          patch('planning_model.api_key',side_effect=AssertionError('不应读取实验密钥')):

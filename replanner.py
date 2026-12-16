@@ -74,6 +74,7 @@ class Replanner:
         self.review_urls=set()
         self.review_hits=0
         self.review_timer=QTimer(w)
+        self.notice_turn=self.notice_call=None
         self.review_timer.setInterval(1250)
         self.review_timer.timeout.connect(self.review)
         self.plan = None
@@ -113,6 +114,9 @@ class Replanner:
         self.banner.show()
 
     def stop_review(self):
+        if self.notice_call:
+            self.w.voice.q.verification_notice(self.notice_turn,self.notice_call,passed=False)
+        self.notice_turn=self.notice_call=None
         self.review_timer.stop()
         self.review_view=None
         self.review_hits=0
@@ -150,17 +154,29 @@ class Replanner:
         self.ticket+=1
         ticket=self.ticket
         gen=self.w.gen
+        q=self.w.voice.q
+        turn,cid=self.notice_turn,self.notice_call
+        self.notice_call=None
         self.reset_page()
-        self.say('验证通过，开始读取。')
-        self.w.assistant.play_cue('verified')
+        self.w.statusBar().showMessage('验证通过，开始读取。',8000)
+        self.w.assistant.play_cue('ding')
+        done=False
         def read(rows):
-            if ticket!=self.ticket or self.w.gen!=gen or view is not self.w.web or self.held:
+            nonlocal done
+            if done:return
+            done=True
+            if ticket!=self.ticket or self.w.gen!=gen or view is not self.w.web or self.held or rows is None:
+                if cid:q.verification_notice(turn,cid,passed=False)
                 return
+            if turn:
+                share=self.w.assistant.share_verified.isChecked()
+                q.verification_notice(turn,cid,count=len(rows),headings=rows if share else None)
             if rows:
                 self.say('本页内容\n'+'\n'.join(rows))
             else:
                 self.say('未提取到可读内容。')
         self.w.js(READ_HEADINGS,read)
+        QTimer.singleShot(3000,lambda:read(None))
 
     def reset_page(self):
         self.stop_review()
@@ -262,9 +278,13 @@ class Replanner:
         self.w.watch.setChecked(False)
         self.w.cancel()
         self.display(state)
+        if state=='challenge' and self.review_view is view and self.review_ready():
+            return
         status = 'blocked' if state == 'denied' else 'waiting_for_user'
         self.stop_review()
         if state=='challenge' and not self.plan:
+            q=self.w.voice.q
+            if q.active:self.notice_turn=q.notice_turn
             self.review_view=view
             self.review_urls={view.url().toString().split('#')[0]}
             requested=view.page().requestedUrl()

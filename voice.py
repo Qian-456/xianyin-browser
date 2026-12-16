@@ -237,6 +237,13 @@ class Voice(QObject):
         if (sources and self.cloud.pending==cid and result.get('status') in ('blocked','waiting_for_user')
                 and result.get('reason') in ('challenge','denied','login')):
             result=sources.blocked_result(self.w.web,result['reason']) or result
+            r=self.w.replan
+            if (result.get('status')=='waiting_for_user' and result.get('reason')=='challenge'
+                    and r.review_view is self.w.web and r.notice_turn is self.cloud.notice_turn
+                    and cid!=self.cloud.local_search and self.cloud.active):
+                # Complete the original tool once, after verification or cancellation.
+                r.notice_call=cid
+                return
         if self.cloud is not None:self.cloud.answer(cid,result)
         else:self.send(dict(id=cid,result=result))
     def review(self):

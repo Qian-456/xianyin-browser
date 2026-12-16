@@ -15,7 +15,7 @@ LABELS = dict(connecting='连接中', listening='正在听', hearing='听到你�
 
 @lru_cache(maxsize=3)
 def tone(kind):
-    if kind=='connected':
+    if kind in ('connected','ding'):
         return ding()
     notes = {'ended':(784,523),'failed':(440,330)}[kind]
     pcm=array('h')

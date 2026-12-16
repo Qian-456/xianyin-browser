@@ -142,7 +142,8 @@ class Assistant(QWidget):
         if self.remember.isChecked():
             QTimer.singleShot(0,self.restore_chat)
         self.auto=QCheckBox('本次运行允许发送网页控件摘要给语音模型')
-        for q in [self.remember,self.auto]:self.memory.layout().addWidget(q)
+        self.share_verified=QCheckBox('本次运行允许验证后发给千问最多 4 条标题或短摘录')
+        for q in [self.remember,self.auto,self.share_verified]:self.memory.layout().addWidget(q)
         label(self.memory.layout(),'开启后通话还会带入最多 5 条偏好、4 条未完成任务、目标和状态。关闭续聊会清除近期对话，保留手动记忆和任务。控件摘要可能含私人信息。')
         btn(self.memory.layout(),'清除近期对话',self.erase)
         tabs.insertTab(1,self.tasks,'任务');tabs.insertTab(2,self.memory,'记忆')
@@ -186,7 +187,7 @@ class Assistant(QWidget):
         row=QHBoxLayout();col.addLayout(row)
         self.speak=QCheckBox('朗读');row.addWidget(self.speak)
         self.cues=QCheckBox('提示音')
-        self.cues.setToolTip('接通、挂断、连接失败提示音和验证通过播报')
+        self.cues.setToolTip('接通、挂断、连接失败和验证通过的短铃')
         self.cues.setChecked(self.s.value('voice_cues',True,type=bool))
         self.cues.toggled.connect(lambda on:self.s.setValue('voice_cues',on))
         v.q.cue.connect(self.play_cue)
