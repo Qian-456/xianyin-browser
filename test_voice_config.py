@@ -12,12 +12,13 @@ from planning_model import api_key
 
 class Panel:
     key = Calls.key
+    direct_voice = Calls.direct_voice
     toggle = Calls.toggle
 
     def __init__(self, config):
         self._session_key = ''
         self.settings = Mock()
-        self.settings.value.return_value = str(config)
+        self.settings.value.side_effect = lambda k, default, **kw: str(config) if k=='dashscopeConfig' else default
         self.q = SimpleNamespace(ws=None, open=Mock())
         self.workspace = ''
         self.sync = Mock()
@@ -38,13 +39,32 @@ class ConfigTests(unittest.TestCase):
     def test_rotate_and_restart(self):
         p = Panel(self.config)
         p.toggle()
-        p.q.open.assert_called_once_with('', 'fixture-first')
+        p.q.open.assert_called_once_with('', 'fixture-first', direct=False)
         self.config.write_text('DASHSCOPE_API_KEY=fixture-next', 'utf8')
         p.toggle()
         self.assertEqual(p.q.open.call_args.args[1], 'fixture-next')
         self.assertEqual(api_key(Panel(self.config).key), 'fixture-next')
         p.settings.setValue.assert_not_called()
         p.configure.assert_not_called()
+
+    def test_direct_voice(self):
+        from qwen_live import Live
+        from PySide6.QtNetwork import QNetworkProxy
+        p = Panel(self.config)
+        p.settings.value.side_effect = lambda k, *a, **kw: True if k=='qwenDirect' else str(self.config)
+        p.toggle()
+        p.q.open.assert_called_once_with('', 'fixture-first', direct=True)
+        for direct in (True, False):
+            with patch('qwen_live.QWebSocket') as factory:
+                live = Live()
+                with patch.object(live, 'guard'):
+                    live.open('', 'fixture-first', direct=direct)
+                    setter = factory.return_value.setProxy
+                    if direct:
+                        self.assertEqual(setter.call_args.args[0].type(), QNetworkProxy.NoProxy)
+                    else:
+                        setter.assert_not_called()
+                    live.close()
 
     def test_priority(self):
         os.environ['DASHSCOPE_API_KEY'] = 'fixture-env'
